@@ -30,22 +30,22 @@ For awareness, behaviors an EDR may flag heuristically: the bundled imaging help
 
 ## Validation performed
 
-The following checks are run against each release. Results below are for **v2.2.7 (x64)**, recorded 2026-09-30.
+The following checks are run against each release. Results below are for **v2.5.2 (x64)**, recorded 2026-12-11.
 
 | Validation | Result |
 |---|---|
-| **Authenticode code-signature verification** (both installers) | ✅ Valid — signature verifies, the signing certificate is not revoked (CRL checked), chains to the Microsoft Identity Verification Root CA 2020, and is RFC-3161 timestamped by the Microsoft Public RSA Time Stamping Authority. Confirms the binaries are signed by the stated publisher and unaltered since signing. |
+| **Authenticode code-signature verification** (both installers) | ✅ Valid on Windows 11 — the signature verifies, chains to the Microsoft Identity Verification Root Certificate Authority 2020 (issued via Microsoft Trusted Signing), and is RFC-3161 timestamped by the Microsoft Public RSA Timestamping CA 2020 (2026-12-10). Confirms the binaries are signed by the stated publisher and unaltered since signing. |
 | **Cryptographic integrity (hash manifest)** | ✅ Recorded — see below; lets your team confirm a downloaded file matches the published build. |
-| **Multi-engine static scan** (incl. major EDR/AV vendors, via VirusTotal) | ✅ Clean — 0 detections on both installers (0/62 MSI, 0/71 NSIS). |
+| **Multi-engine static scan** (incl. major EDR/AV vendors, via VirusTotal) | ✅ Clean — 0 detections on both installers (0/60 MSI, 0/67 NSIS). |
 | **EDR behavioral validation** (install + full submission workflow on an EDR-enrolled Windows 11 endpoint) | Available on request — run against an evaluation tenant or supported under your own policy. |
 
-### v2.2.7 hash manifest (SHA-256)
+### v2.5.2 hash manifest (SHA-256)
 
 | Installer | SHA-256 |
 |---|---|
-| `AitriumOS_2.2.7_x64_en-US.msi` (MSI) | `b12abf3566c7e265a62292a3e1f054239e77beb9758d1c842a0fd803c860027d` |
-| `AitriumOS_2.2.7_x64-setup.exe` (NSIS) | `6004fdc6aec9d2253311ca8257c87bbe91a9f8ce063b2746efe19db2315c6714` |
+| `AitriumOS_2.5.2_x64_en-US.msi` (MSI) | `8afb21f04c2609a0fc916176db1a5a1a0c904799befe2cd38b540ecd17447af4` |
+| `AitriumOS_2.5.2_x64-setup.exe` (NSIS) | `d1380ba35ccf18c7ea7b0eb7accea8b0b23e80167cb8cabce583cd2334499ba2` |
 
-**Independent verification (VirusTotal, scanned 2026-09-30):**
-- [MSI installer report (0/62)](https://www.virustotal.com/gui/file/b12abf3566c7e265a62292a3e1f054239e77beb9758d1c842a0fd803c860027d)
-- [NSIS installer report (0/71)](https://www.virustotal.com/gui/file/6004fdc6aec9d2253311ca8257c87bbe91a9f8ce063b2746efe19db2315c6714)
+**Independent verification (VirusTotal, scanned 2026-12-11):**
+- [MSI installer report (0/60)](https://www.virustotal.com/gui/file/8afb21f04c2609a0fc916176db1a5a1a0c904799befe2cd38b540ecd17447af4)
+- [NSIS installer report (0/67)](https://www.virustotal.com/gui/file/d1380ba35ccf18c7ea7b0eb7accea8b0b23e80167cb8cabce583cd2334499ba2)
