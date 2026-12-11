@@ -45,8 +45,7 @@
             "icon": "square-terminal",
             "pages": [
               "aitrium-os/overview",
-              "aitrium-os/updating",
-              "aitrium-os/whats-new"
+              "aitrium-os/updating"
             ]
           },
           {
@@ -152,7 +151,11 @@
     },
     {
       "source": "/aitrium-os/whats-new-2-3",
-      "destination": "/aitrium-os/whats-new"
+      "destination": "/aitrium-os/updating"
+    },
+    {
+      "source": "/aitrium-os/whats-new",
+      "destination": "/aitrium-os/updating"
     }
   ],
   "logo": {
