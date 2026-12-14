@@ -1,0 +1,76 @@
+---
+title: "Aitrium Review Security Overview"
+description: "Security reference for Aitrium Review — the Windows desktop app that trial reviewers install to review submitted radiotherapy datasets — for IT and Information Security teams."
+---
+
+import { Audience } from '/snippets/audience.mdx';
+
+<Audience who="Security and compliance reviewers · Hospital IT" />
+
+Aitrium Review is a **Windows desktop app** for reviewing a clinical trial's submitted radiotherapy datasets alongside their **Automated QA** results. A reviewer installs it on a PC inside the hospital network. The app reads each submitted dataset from a folder or file share your hospital holds (or from the trial's SFTP server), prepares a local copy on the PC, and shows the images, structures, dose and QA results for review.
+
+<Note>
+  Sites submit datasets with [AitriumOS](/security/aitrium-os/overview). This section covers the **Aitrium Review desktop app** that reviews them, in its standard configuration.
+</Note>
+
+## Security posture at a glance
+
+<CardGroup cols={2}>
+  <Card title="Datasets stay on your side" icon="hard-drive">
+    The app reads datasets from your share or the trial's SFTP server and keeps its copies on the PC. It doesn't upload DICOM images or dataset files to Aitrium.
+  </Card>
+  <Card title="No inbound firewall rule" icon="arrow-up-right">
+    The app's local services listen only on the loopback address `127.0.0.1`. Its connections to Aitrium are outbound HTTPS.
+  </Card>
+  <Card title="No administrator rights" icon="user-check">
+    The per-user installer needs no administrator rights. The app runs as the signed-in Windows user and reads your share with that user's access.
+  </Card>
+  <Card title="Signed releases and updates" icon="shield-check">
+    Release installers and the app's executables are code-signed by "NewLeaf.ai, Inc." Updates are installed only if their signature matches the key built into the app.
+  </Card>
+</CardGroup>
+
+## Installers
+
+| Installer | Installs to | Administrator rights | Updates |
+|---|---|---|---|
+| **Per-user setup.exe** | The user's profile (`%LOCALAPPDATA%\Aitrium Review`) | None | The app offers new versions itself. |
+| **MSI** | Per machine, by default `Program Files\Aitrium Review` | Required to install | The app's updater is off; IT installs the newer MSI. |
+
+With either installer, each Windows user who opens the app has their own data folder under their own `%LOCALAPPDATA%`.
+
+### In-app updates (per-user setup.exe)
+
+- The app checks for a newer version shortly after it starts and then every few hours, and downloads it in the background.
+- It offers the update with **Restart now** and **Later**. Nothing installs until a reviewer chooses **Restart now**, which closes the current review, so reviewers should finish first.
+- Updates keep the data folder. The new version may upgrade the app's local database when it first starts, so plan backups and downgrades accordingly.
+- To turn off update checks, set the DWORD `DisableUpdateCheck` = `1` under `HKLM\SOFTWARE\Policies\Aitrium\Review` or `HKCU\SOFTWARE\Policies\Aitrium\Review`, then restart the app.
+
+## Enrollment and sign-in
+
+Each install is connected to your organization with a **one-time onboarding code** from Aitrium. The app shows which hospital the code is for before connecting, and Aitrium then issues the install its own machine credentials. The install's identity is checked at enrollment and when the app starts; if Aitrium reports a different install, the app stops fetching and preparing cases.
+
+Reviewers sign in with their **own Aitrium accounts**; the standard desktop configuration has no shared password. Some settings, such as data sources and diagnostics, need the Aitrium administrator role.
+
+## System requirements
+
+- **Windows 11 or Windows 10, 64-bit (x64).** Windows 11 is recommended. Windows PCs with ARM processors aren't supported.
+- Microsoft Edge **WebView2** runtime. If it's missing, the installer downloads it; on PCs without internet access during installation, preinstall WebView2.
+- Disk space on the drive that holds the user's profile, for prepared cases.
+
+The app bundles its own Python runtime and analysis toolkit; nothing else needs to be installed.
+
+## Security reference
+
+<CardGroup cols={2}>
+  <Card title="Architecture" icon="sitemap" href="/security/aitrium-review/architecture">
+    What runs on the PC, what the app uses in Aitrium's cloud, and where datasets come from.
+  </Card>
+  <Card title="Data flows & residency" icon="route" href="/security/aitrium-review/data-flows">
+    What the app sends, the firewall allowlist, proxies, and where data lives.
+  </Card>
+</CardGroup>
+
+<Note>
+  For a detailed IT/security review or an environment-specific question, contact [Aitrium support](mailto:support@aitriumos.com).
+</Note>

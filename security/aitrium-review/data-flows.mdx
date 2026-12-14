@@ -1,0 +1,91 @@
+---
+title: "Data Flows & Residency"
+description: "How a submitted dataset reaches Aitrium Review, what the app sends to Aitrium, network destinations, proxies, and where data lives."
+---
+
+import { Audience } from '/snippets/audience.mdx';
+
+<Audience who="Security and compliance reviewers · Hospital IT (firewall allowlist, file shares)" />
+
+Aitrium Review connects outbound from the PC to Aitrium and Google services over HTTPS (TCP 443). It also reads datasets from your folder or file share and, if the trial uses one, from the trial's SFTP server.
+
+## Review sequence
+
+A representative workflow:
+
+<Frame caption="Folder delivery shown. If SFTP is on, the app can also download the dataset from the trial's SFTP server.">
+  <img src="/images/aitrium-review/data-flow.png" alt="Review sequence: a site delivers the dataset zip to the hospital folder and records the submission with Aitrium; the reviewer's PC picks up the case, reads the zip locally and reports case status and the QA summary as it prepares the case; after review, sign-off is reported when Aitrium has turned this on. No images are sent." />
+</Frame>
+
+<Card title="Interactive version" icon="external-link" href="https://app.eraser.io/map/VG0YmasGZ2JMRmbIiZlB-?origin=share">
+  Open both diagrams on Eraser.
+</Card>
+
+## What the app sends to Aitrium
+
+**The app doesn't upload DICOM images or dataset files to Aitrium.** It does send:
+
+| Category | What it includes |
+|---|---|
+| Enrollment and machine identity | The onboarding code, the PC's host name, an install ID, the app version and platform, and the install's machine credentials when it signs in to Aitrium. |
+| Case work and QA results | Requests for the install's review cases and their trial configuration; each case's status (including its review state), IDs, times and reason codes; and the Automated QA summary (grades, counts, and per-rule results with measured values and thresholds). |
+| Sign-off and review status | When Aitrium has turned this on for your organization: reviewer progress, the sign-off time and, when available, who signed. The full sign-off record is kept on the PC. |
+| Reviewer sign-in and colleague look-ups | Sign-in tokens (the app's local sign-in proxy exchanges the reviewer's sign-in with the Aitrium API), and the search text and user IDs when a reviewer looks up colleagues. Email and password go from the app window to Google Firebase Authentication. |
+| Problem reports | Only when a reviewer sends one: reason codes, the app version, case IDs and times, and the note the reviewer types. |
+| Update checks | Per-user installs ask Aitrium's update location for the latest version. |
+
+<Warning>
+  Problem-report notes and colleague searches are sent to Aitrium. Notes have some recognizable patterns, such as file paths, removed; searches can be refused but aren't scrubbed. Neither reliably detects patient information. **Don't type patient information into them.**
+</Warning>
+
+**Save diagnostics for Aitrium** (in **Settings → Diagnostics**) writes a zip file on the PC; the zip isn't sent unless you send it. Creating it runs the app's health checks, which may contact Aitrium as normal. It's built to leave out patient data and secrets; review it before sending.
+
+## Firewall allowlist
+
+For the standard production configuration, allow outbound **HTTPS (TCP 443)** from the reviewer's PC to:
+
+| Destination | Purpose | If blocked |
+|---|---|---|
+| `api.aitriumos.com` | The Aitrium API: enrollment, review cases, reviewer sessions, status and sign-off | The app can't enroll, sign reviewers in, or receive cases. |
+| `identitytoolkit.googleapis.com`, `securetoken.googleapis.com`, `www.googleapis.com` | Expected destinations for reviewer sign-in (Google Firebase Authentication) | Sign-in is likely to fail. |
+| `storage.googleapis.com` | Update checks and downloads; the setup network check may also contact it | No updates are offered. Reviewing is unaffected. |
+
+If WebView2 isn't installed, the installer also downloads it from Microsoft during installation.
+
+### Trial SFTP server (only if the trial delivers by SFTP)
+
+The app connects from the PC to the trial's SFTP server (typically TCP 22) to download each case's dataset. Allow it only if the trial uses SFTP. By default the app trusts the server's host key on first connection and refuses to download if the key changes; you can pin the server's fingerprint instead. If all datasets arrive in your own folder, turn SFTP off for finding deliveries in **Settings → Data sources**.
+
+## Proxies
+
+- The app's services use the proxy configured in the app, or the standard `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` environment variables. They don't read Windows' Internet Options or a PAC file. If setup's connection test fails, it says what to fix, such as proxy details or a certificate.
+- **TLS inspection.** HTTPS traffic to Aitrium is encrypted end to end, unless your hospital uses a TLS-inspecting proxy. In that case the proxy decrypts and can see that traffic, including credentials and tokens. The app supports trusting the proxy's CA certificate for this.
+- Proxy settings, including any proxy password, are stored in a private file in the app's data folder, not encrypted.
+- In the app window, the Google sign-in step and update checks don't use the proxy configured in the app; the rest of sign-in goes through the app's services and does.
+- SFTP connects directly by default and can be tunneled through the proxy if configured.
+
+## Where data lives
+
+- **On the PC**, in the data folder (by default `%LOCALAPPDATA%\Aitrium\Review`): prepared copies of cases, the folder index (which includes patient names, IDs, birth dates and sex from DICOM headers), review sessions, findings and sign-offs, the install's configuration and credentials, and logs. The app keeps prepared copies until they're removed; it doesn't encrypt them.
+- **On your share:** the app only reads; it doesn't write there.
+- **Sent to Aitrium:** see [What the app sends to Aitrium](#what-the-app-sends-to-aitrium).
+
+Plan disk space for prepared cases. By default the app limits how much of a trial's earlier submissions it prepares in the background, and stops taking new work when the disk is nearly full.
+
+### Removing the app and its data
+
+1. Uninstall **Aitrium Review** from Windows **Settings → Apps**. This removes the program files only.
+2. For each Windows user who used the app, delete `%LOCALAPPDATA%\Aitrium\Review`.
+3. Delete the app's own files saved outside that folder, if any: moved received or working folders, database backups, exports, diagnostics zips, and SFTP credential files. Don't delete your hospital's source folders; the app only reads those.
+4. Ask [Aitrium support](mailto:support@aitriumos.com) to deactivate the install. Aitrium turns off that PC's credentials, so it can no longer receive cases or connect to your organization, and records the change. Deactivation doesn't touch files on the PC, so complete the steps above as well. If you only want to stop a PC receiving a particular trial, ask Aitrium to remove that trial instead.
+
+## Data folder rules
+
+These apply to folders added in **Settings → Data sources**:
+
+- The app reads each folder with the **reviewer's own Windows account**, which needs read access only. Share the trial's folder itself (for example `\\fileserver\TrialData`) to the reviewer's account or a group. Don't use an administrative share such as `\\fileserver\e$`, which normally only server administrators can open.
+- The app refuses a whole drive, Windows' own folders, the user's profile and application-data folders themselves, other users' profiles that Windows reports, and its own data folder.
+- A DFS namespace link in the path is refused; add the folder by the server path the link points to.
+- The app warns about folders it recognizes as synchronized by OneDrive. Data there can be copied off the PC by the sync service, so keep trial data out of synced folders.
+
+For a case delivered to a folder, the app looks for the dataset Aitrium names in your folders. If the dataset hasn't arrived yet, the case shows **Waiting for the delivery** and the app keeps looking for a while; if it still can't find or choose the file, an administrator or a reviewer with edit access to the case can point the case at the right file with **Locate delivery…**.

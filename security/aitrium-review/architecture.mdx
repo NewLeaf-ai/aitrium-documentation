@@ -1,0 +1,50 @@
+---
+title: "Architecture"
+description: "What Aitrium Review runs on the PC, what it uses in Aitrium's cloud, and where datasets come from."
+---
+
+import { Audience } from '/snippets/audience.mdx';
+
+<Audience who="Security and compliance reviewers · Hospital IT" />
+
+Aitrium Review is a desktop window plus local services that run on the reviewer's PC as ordinary user-level processes. There is no server for your hospital to host and no inbound firewall rule to open.
+
+## On the PC
+
+- **The app window**, rendered in Microsoft Edge **WebView2**. It shows the app's own pages, served from `127.0.0.1`.
+- **Local services**, started with the window and normally stopped when it closes: a review server and a sign-in proxy, which listen only on `127.0.0.1`; a worker that fetches review cases and prepares their datasets; and a folder indexer that reads DICOM headers in the folders you add, to find datasets.
+- **A bundled Python runtime and analysis toolkit**, which compute the QA measurements (such as dose-volume histograms) on the PC.
+- **The data folder**, by default `%LOCALAPPDATA%\Aitrium\Review`, separate from the program folder. It holds:
+  - prepared copies of cases and the files made from them,
+  - the local databases: review sessions, findings, sign-offs and the case list,
+  - the **folder index**, which includes patient names, IDs, birth dates and sex from the DICOM headers in your data folders, including patients who aren't part of any case,
+  - the install's configuration and credentials, and logs.
+
+The app creates the data folder with an access list for the Windows user, `SYSTEM` and `Administrators`. It doesn't encrypt the files itself; use your standard disk encryption.
+
+## In Aitrium's cloud
+
+You install nothing server-side. The desktop app uses:
+
+- **The Aitrium API**, for enrollment, review cases and their trial configuration and QA rules, reviewer sessions, colleague look-ups, and review status and sign-off.
+- **Google Firebase Authentication**, for reviewer sign-in.
+- **Google Cloud Storage**, for the app's signed update files.
+
+## Where datasets come from
+
+Sites submit datasets through AitriumOS to the trial's destination. Aitrium Review reads them from one or both of:
+
+- **A folder or file share at your hospital**, added in **Settings → Data sources**. The app reads it with the reviewer's own Windows access and doesn't write to it.
+- **The trial's SFTP server**, when the trial delivers there. The app downloads datasets directly from it.
+
+Where a trial defines Automated QA, it's normally evaluated on the PC against QA rules Aitrium supplies with the case.
+
+## System diagram
+
+<Frame caption="All connections are outbound from the PC. Datasets come from folders on your network and, if SFTP is on, the trial's SFTP server; the app tries the sources in the order set in Settings → Data sources.">
+  <img src="/images/aitrium-review/architecture.png" alt="Aitrium Review architecture: the reviewer's PC inside the hospital network reads imaging from a hospital folder and, if SFTP is on, the trial's SFTP server and makes outbound HTTPS connections to Aitrium for sign-in, the API and app updates." />
+</Frame>
+
+<Card title="Interactive version" icon="external-link" href="https://app.eraser.io/map/VG0YmasGZ2JMRmbIiZlB-?origin=share">
+  Open both diagrams on Eraser.
+</Card>
