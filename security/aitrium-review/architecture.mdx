@@ -41,32 +41,10 @@ Automated QA is normally evaluated on the PC, against QA rules Aitrium supplies 
 
 ## System diagram
 
-```mermaid
-flowchart TB
-  subgraph CLOUD["Aitrium Cloud - managed by Aitrium"]
-    API["Aitrium API"]
-    IDP["Identity service<br/>(Firebase Authentication)"]
-    UPD[("Update files<br/>(Google Cloud Storage)")]
-  end
+<Frame caption="All connections are outbound from the PC. Each trial uses one source: a folder on your network, or the trial's SFTP server if SFTP is on.">
+  <img src="/images/aitrium-review/architecture.png" alt="Aitrium Review architecture: the reviewer's PC inside the hospital network reads imaging from a hospital folder (or the trial's SFTP server if SFTP is on) and makes outbound HTTPS connections to Aitrium for sign-in, the API and app updates." />
+</Frame>
 
-  subgraph PC["Reviewer's Windows PC - inside your network"]
-    subgraph APP["Aitrium Review"]
-      WIN["App window<br/>(WebView2)"]
-      SVC["Local services<br/>review server and sign-in proxy on 127.0.0.1,<br/>worker, folder indexer"]
-      TK["Bundled Python and<br/>analysis toolkit"]
-      DATA[("Data folder<br/>%LOCALAPPDATA%\Aitrium\Review")]
-      WIN -- "127.0.0.1 only" --> SVC
-      SVC --- TK
-      SVC --- DATA
-    end
-  end
-
-  SHARE[["Hospital folder or file share<br/>(read only)"]]
-  SFTP[["Trial SFTP server<br/>(if the trial uses one)"]]
-
-  SVC -- "HTTPS 443 outbound" --> API
-  WIN -- "HTTPS 443 outbound (sign-in)" --> IDP
-  APP -- "HTTPS 443 outbound (updates)" --> UPD
-  SVC -- "Reads dataset archives (Windows file access)" --> SHARE
-  SVC -- "Downloads datasets (SFTP)" --> SFTP
-```
+<Card title="Interactive version" icon="external-link" href="https://app.eraser.io/map/VG0YmasGZ2JMRmbIiZlB-?origin=share">
+  Open both diagrams on Eraser.
+</Card>

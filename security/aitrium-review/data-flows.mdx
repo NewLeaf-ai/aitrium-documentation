@@ -13,29 +13,13 @@ Aitrium Review connects outbound from the PC to Aitrium and Google services over
 
 A representative workflow:
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant SITE as Submitting site (AitriumOS)
-    participant DEST as Trial destination<br/>(hospital share or SFTP)
-    participant AC as Aitrium Cloud
-    participant APP as Aitrium Review (reviewer's PC)
-    participant REV as Reviewer
+<Frame caption="Folder workflow shown. Trials that use SFTP download the dataset instead of reading the folder.">
+  <img src="/images/aitrium-review/data-flow.png" alt="Review sequence: a site delivers the dataset zip to the hospital folder and records the submission with Aitrium; the reviewer's PC picks up the case, reads the zip locally, and reports status, QA summary and sign-off without images." />
+</Frame>
 
-    SITE->>DEST: Transfer the prepared dataset (zip archive)
-    SITE->>AC: Record the submission
-    AC->>AC: Create a review case for this install
-    loop Every 30 seconds
-        APP->>AC: Ask for new review cases (HTTPS)
-    end
-    AC-->>APP: Case details, trial configuration and QA rules
-    APP->>DEST: Find the archive by name in the configured folder,<br/>or download it from SFTP
-    Note over APP: Copy and unpack the dataset on the PC,<br/>run Automated QA locally
-    APP->>AC: Case status and Automated QA summary (no images)
-    REV->>APP: Sign in, review images, structures, dose and QA results
-    REV->>APP: Sign off
-    APP->>AC: Review status and sign-off (no images)
-```
+<Card title="Interactive version" icon="external-link" href="https://app.eraser.io/map/VG0YmasGZ2JMRmbIiZlB-?origin=share">
+  Open both diagrams on Eraser.
+</Card>
 
 ## What the app sends to Aitrium
 
