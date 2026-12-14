@@ -1,0 +1,89 @@
+---
+title: "Architecture"
+description: "What Aitrium Review runs on the PC, what runs in Aitrium's cloud, and where datasets come from."
+---
+
+import { Audience } from '/snippets/audience.mdx';
+
+<Audience who="Security and compliance reviewers · Hospital IT" />
+
+Aitrium Review is a desktop window plus a set of local services that run on the reviewer's PC as ordinary user-level processes. It's an outbound client: there is no server to host, nothing to open in the hospital firewall for inbound traffic, and no database outside the PC.
+
+## On the PC
+
+- **The app window** (`Aitrium Review.exe`), rendered in the Microsoft Edge **WebView2** runtime. The window opens only pages served by the app's own local services on `127.0.0.1`, and refuses to navigate anywhere else.
+- **Local services**, started by the window and stopped when it closes:
+  - a review server and a sign-in proxy, both bound to **`127.0.0.1` only**, on ports picked at each start. They aren't reachable from other computers.
+  - a worker that asks Aitrium for new review cases and prepares their datasets,
+  - a folder indexer that finds trial dataset archives in the folders you add.
+
+  The worker and the indexer open no listening ports. The services run inside one Windows job object, so closing or ending the app ends all of them.
+- **A bundled Python runtime and the analysis toolkit**, installed with the app under its program folder (`python\` and `toolkit\`). The toolkit inspects the DICOM data and computes measurements for Automated QA, such as dose-volume histograms, on the PC. It runs as a child process that talks to the services over standard input and output, not a network port.
+- **The data folder**, `%LOCALAPPDATA%\Aitrium\Review`, kept apart from the program folder. It holds:
+  - the app's local databases (review sessions, findings, sign-offs, the case list and the folder index),
+  - the install's configuration and its enrollment credentials,
+  - prepared copies of cases (the dataset copied in from your share or SFTP, and the working files made from it),
+  - the services' logs.
+
+  The app creates this folder with a protected access list: the Windows user, `SYSTEM` and `Administrators` only.
+- **The app's own logs**, in `%LOCALAPPDATA%\ai.aitrium.review\logs` (`launcher.log`, `updates.log`, `installer.log`).
+
+| Installer | Program folder |
+|---|---|
+| Per-user setup.exe | `%LOCALAPPDATA%\Aitrium Review` |
+| MSI | `C:\Program Files\Aitrium Review` |
+
+With either installer, each Windows user who opens the app gets their own data folder under their own `%LOCALAPPDATA%`.
+
+<Note>
+  `SYSTEM` and `Administrators` keep access to the data folder by design, so that hospital backup and IT management tools keep working. The access list protects the data from other ordinary users of the PC, not from its administrators.
+</Note>
+
+## In Aitrium's cloud (managed by Aitrium)
+
+You install nothing server-side. The app uses:
+
+- **The Aitrium API**, for enrollment, the install's list of review cases, each case's trial configuration and QA rules, and the case's review status and sign-off.
+- **A managed identity service** (Google Firebase Authentication), for reviewer sign-in.
+- **Cloud storage** (Google Cloud Storage), for the app's signed update files.
+
+## Where datasets come from
+
+Sites submit datasets through AitriumOS to the trial's destination. Aitrium Review reads them from one or both of:
+
+- **A folder or file share at your hospital** that the trial's datasets are moved into. The reviewer adds it in the app (**Settings → Data sources → Add a folder**). The app reads it with the reviewer's own Windows access and never writes, moves, renames or deletes anything there.
+- **The trial's SFTP server**, when the trial delivers there. Aitrium supplies the server's address and credentials with each case; the app downloads the dataset directly from the SFTP server.
+
+The app tries the sources in the order shown in **Settings → Data sources**, and each source can be turned off for finding deliveries. See [Data source rules](/security/aitrium-review/data-flows#data-source-rules) for which folders are allowed.
+
+## System diagram
+
+```mermaid
+flowchart TB
+  subgraph CLOUD["Aitrium Cloud - managed by Aitrium"]
+    API["Aitrium API"]
+    IDP["Identity service<br/>(Firebase Authentication)"]
+    UPD[("Update files<br/>(Google Cloud Storage)")]
+  end
+
+  subgraph PC["Reviewer's Windows PC - inside your network"]
+    subgraph APP["Aitrium Review"]
+      WIN["App window<br/>(WebView2)"]
+      SVC["Local services<br/>review server and sign-in proxy on 127.0.0.1,<br/>worker, folder indexer"]
+      TK["Bundled Python and<br/>analysis toolkit"]
+      DATA[("Data folder<br/>%LOCALAPPDATA%\Aitrium\Review")]
+      WIN -- "127.0.0.1 only" --> SVC
+      SVC --- TK
+      SVC --- DATA
+    end
+  end
+
+  SHARE[["Hospital folder or file share<br/>(read only)"]]
+  SFTP[["Trial SFTP server<br/>(if the trial uses one)"]]
+
+  SVC -- "HTTPS 443 outbound" --> API
+  WIN -- "HTTPS 443 outbound (sign-in)" --> IDP
+  APP -- "HTTPS 443 outbound (updates)" --> UPD
+  SVC -- "Reads dataset archives (Windows file access)" --> SHARE
+  SVC -- "Downloads datasets (SFTP)" --> SFTP
+```
