@@ -12,7 +12,7 @@ Aitrium Review is a desktop window plus local services that run on the reviewer'
 ## On the PC
 
 - **The app window**, rendered in Microsoft Edge **WebView2**. It shows the app's own pages, served from `127.0.0.1`.
-- **Local services**, started with the window and stopped when it closes: a review server and a sign-in proxy, which listen only on `127.0.0.1`; a worker that fetches review cases and prepares their datasets; and a folder indexer that reads DICOM headers in the folders you add, to find datasets.
+- **Local services**, started with the window and normally stopped when it closes: a review server and a sign-in proxy, which listen only on `127.0.0.1`; a worker that fetches review cases and prepares their datasets; and a folder indexer that reads DICOM headers in the folders you add, to find datasets.
 - **A bundled Python runtime and analysis toolkit**, which compute the QA measurements (such as dose-volume histograms) on the PC.
 - **The data folder**, by default `%LOCALAPPDATA%\Aitrium\Review`, separate from the program folder. It holds:
   - prepared copies of cases and the files made from them,
@@ -37,7 +37,7 @@ Sites submit datasets through AitriumOS to the trial's destination. Aitrium Revi
 - **A folder or file share at your hospital**, added in **Settings → Data sources**. The app reads it with the reviewer's own Windows access and doesn't write to it.
 - **The trial's SFTP server**, when the trial delivers there. The app downloads datasets directly from it.
 
-Automated QA is normally evaluated on the PC, against QA rules Aitrium supplies with each case.
+Where a trial defines Automated QA, it's normally evaluated on the PC against QA rules Aitrium supplies with the case.
 
 ## System diagram
 

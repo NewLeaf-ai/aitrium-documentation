@@ -28,17 +28,17 @@ A representative workflow:
 | Category | What it includes |
 |---|---|
 | Enrollment and machine identity | The onboarding code, the PC's host name, an install ID, the app version and platform, and the install's machine credentials when it signs in to Aitrium. |
-| Case work and QA results | Requests for the install's review cases and their trial configuration; each case's status, IDs, times and reason codes; and the Automated QA summary (grades, counts, and per-rule results with measured values and thresholds). |
-| Sign-off and review status | When Aitrium has turned this on for your organization: the case's review state, the sign-off time and, when available, who signed. The full sign-off record is kept on the PC. |
-| Reviewer sign-in and colleague look-ups | Sign-in tokens, and the search text and user IDs when a reviewer looks up colleagues. Email and password go from the app window to Google Firebase Authentication. |
+| Case work and QA results | Requests for the install's review cases and their trial configuration; each case's status (including its review state), IDs, times and reason codes; and the Automated QA summary (grades, counts, and per-rule results with measured values and thresholds). |
+| Sign-off and review status | When Aitrium has turned this on for your organization: reviewer progress, the sign-off time and, when available, who signed. The full sign-off record is kept on the PC. |
+| Reviewer sign-in and colleague look-ups | Sign-in tokens (the app's local sign-in proxy exchanges the reviewer's sign-in with the Aitrium API), and the search text and user IDs when a reviewer looks up colleagues. Email and password go from the app window to Google Firebase Authentication. |
 | Problem reports | Only when a reviewer sends one: reason codes, the app version, case IDs and times, and the note the reviewer types. |
 | Update checks | Per-user installs ask Aitrium's update location for the latest version. |
 
 <Warning>
-  Problem-report notes and colleague searches are sent to Aitrium. The app removes some recognizable patterns, such as file paths, but can't reliably detect patient information. **Don't type patient information into them.**
+  Problem-report notes and colleague searches are sent to Aitrium. Notes have some recognizable patterns, such as file paths, removed; searches can be refused but aren't scrubbed. Neither reliably detects patient information. **Don't type patient information into them.**
 </Warning>
 
-**Save diagnostics for Aitrium** (in **Settings → Diagnostics**) writes a zip file on the PC; nothing is sent unless you send it. It's built to leave out patient data and secrets; review it before sending.
+**Save diagnostics for Aitrium** (in **Settings → Diagnostics**) writes a zip file on the PC; the zip isn't sent unless you send it. Creating it runs the app's health checks, which may contact Aitrium as normal. It's built to leave out patient data and secrets; review it before sending.
 
 ## Firewall allowlist
 
@@ -58,10 +58,10 @@ The app connects from the PC to the trial's SFTP server (typically TCP 22) to do
 
 ## Proxies
 
-- The app's services use the proxy configured in the app, or the standard `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` environment variables. They don't read Windows' Internet Options or a PAC file. If setup's connection test fails, the app asks for the proxy details.
+- The app's services use the proxy configured in the app, or the standard `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` environment variables. They don't read Windows' Internet Options or a PAC file. If setup's connection test fails, it says what to fix, such as proxy details or a certificate.
 - **TLS inspection.** HTTPS traffic to Aitrium is encrypted end to end, unless your hospital uses a TLS-inspecting proxy. In that case the proxy decrypts and can see that traffic, including credentials and tokens. The app supports trusting the proxy's CA certificate for this.
 - Proxy settings, including any proxy password, are stored in a private file in the app's data folder, not encrypted.
-- Sign-in in the app window and update checks don't use the proxy configured in the app.
+- In the app window, the Google sign-in step and update checks don't use the proxy configured in the app; the rest of sign-in goes through the app's services and does.
 - SFTP connects directly by default and can be tunneled through the proxy if configured.
 
 ## Where data lives
@@ -76,7 +76,7 @@ Plan disk space for prepared cases. By default the app limits how much of a tria
 
 1. Uninstall **Aitrium Review** from Windows **Settings → Apps**. This removes the program files only.
 2. For each Windows user who used the app, delete `%LOCALAPPDATA%\Aitrium\Review`.
-3. Delete anything configured or saved outside that folder: moved received or working folders, database backups, exports, diagnostics zips, and SFTP credential files.
+3. Delete the app's own files saved outside that folder, if any: moved received or working folders, database backups, exports, diagnostics zips, and SFTP credential files. Don't delete your hospital's source folders; the app only reads those.
 4. Contact [Aitrium support](mailto:support@aitriumos.com) to turn off the install's access to Aitrium. {/* TODO verify: the procedure Aitrium uses to revoke an install's machine credentials */}
 
 ## Data folder rules
@@ -84,8 +84,8 @@ Plan disk space for prepared cases. By default the app limits how much of a tria
 These apply to folders added in **Settings → Data sources**:
 
 - The app reads each folder with the **reviewer's own Windows account**, which needs read access only. Share the trial's folder itself (for example `\\fileserver\TrialData`) to the reviewer's account or a group. Don't use an administrative share such as `\\fileserver\e$`, which normally only server administrators can open.
-- The app refuses a whole drive, Windows' own folders, the user's profile and application-data folders themselves, other users' profiles, and its own data folder.
+- The app refuses a whole drive, Windows' own folders, the user's profile and application-data folders themselves, other users' profiles that Windows reports, and its own data folder.
 - A DFS namespace link in the path is refused; add the folder by the server path the link points to.
 - The app warns about folders it recognizes as synchronized by OneDrive. Data there can be copied off the PC by the sync service, so keep trial data out of synced folders.
 
-For each case, the app looks for the dataset Aitrium names in your folders. If the dataset hasn't arrived yet, the case shows **Waiting for the delivery** and the app keeps looking for a while; if it still can't find or choose the file, an administrator or a reviewer with edit access to the case can point the case at the right file with **Locate delivery…**.
+For a case delivered to a folder, the app looks for the dataset Aitrium names in your folders. If the dataset hasn't arrived yet, the case shows **Waiting for the delivery** and the app keeps looking for a while; if it still can't find or choose the file, an administrator or a reviewer with edit access to the case can point the case at the right file with **Locate delivery…**.
