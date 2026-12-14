@@ -7,32 +7,32 @@ import { Audience } from '/snippets/audience.mdx';
 
 <Audience who="Security and compliance reviewers · Hospital IT" />
 
-Aitrium Review is a **Windows desktop app** for reviewing a clinical trial's submitted radiotherapy datasets alongside their **Automated QA** results. A reviewer installs it on their own PC inside the hospital network. The app finds each submitted dataset in a folder or file share your hospital already holds (or on the trial's SFTP server), prepares a local copy on the PC, and shows the images, structures, dose and QA results for review.
+Aitrium Review is a **Windows desktop app** for reviewing a clinical trial's submitted radiotherapy datasets alongside their **Automated QA** results. A reviewer installs it on a PC inside the hospital network. The app finds each submitted dataset in a folder or file share your hospital holds (or on the trial's SFTP server), prepares a local copy on the PC, and shows the images, structures, dose and QA results for review.
 
 <Note>
-  Aitrium Review is one component of the broader Aitrium platform. Sites submit datasets with [AitriumOS](/security/aitrium-os/overview); this section is the IT/security reference for the **Aitrium Review desktop app** that reviews them.
+  Aitrium Review is one component of the broader Aitrium platform. Sites submit datasets with [AitriumOS](/security/aitrium-os/overview); this section is the IT/security reference for the **Aitrium Review desktop app** that reviews them. It describes the standard desktop configuration as Aitrium ships it.
 </Note>
 
 ## Security posture at a glance
 
 <CardGroup cols={2}>
-  <Card title="Images stay on your side" icon="hard-drive">
-    The app reads datasets from your share or the trial's SFTP server and keeps its copies on the PC. Images are never sent to Aitrium; what goes back is the case's review status, sign-off and QA summary.
+  <Card title="Datasets are processed on the PC" icon="hard-drive">
+    The app reads datasets from your share or the trial's SFTP server and keeps its copies on the PC. It doesn't upload DICOM images or dataset files to Aitrium. See [What the app sends to Aitrium](/security/aitrium-review/data-flows#what-the-app-sends-to-aitrium) for what it does send.
   </Card>
-  <Card title="Outbound client only" icon="arrow-up-right">
-    The app's local services listen on `127.0.0.1` only, on ports picked at each start. Nothing on the network can connect to the PC; every connection to Aitrium is outbound HTTPS.
+  <Card title="No inbound firewall rule" icon="arrow-up-right">
+    The app's two local listeners bind to the loopback address `127.0.0.1`, on ports picked at each start, so no inbound firewall rule is needed. Connections to Aitrium are outbound.
   </Card>
   <Card title="No administrator rights" icon="user-check">
     The per-user installer needs no administrator rights, and the app runs in the signed-in Windows user's context. It reads your share with that user's own access.
   </Card>
-  <Card title="Signed builds and updates" icon="shield-check">
-    Release installers and the programs inside them are code-signed by "NewLeaf.ai, Inc." In-app updates are accepted only with a signature that matches the key built into the app.
+  <Card title="Signed releases and updates" icon="shield-check">
+    Release installers and the executables inside them are code-signed by "NewLeaf.ai, Inc." In-app updates are accepted only with a signature that matches the key built into the app.
   </Card>
 </CardGroup>
 
 ## Who installs it
 
-Aitrium Review is installed by the **reviewers** of a trial, on the Windows PC where they review. Each install is one PC, set up for one person's Windows account. Hospital IT typically:
+Aitrium Review is installed for the **reviewers** of a trial, on the Windows PC where they review. Hospital IT typically:
 
 - decides which installer to use (per-user or MSI, below),
 - allows the app's outbound connections (see [Data flows & residency](/security/aitrium-review/data-flows#firewall-allowlist)),
@@ -43,52 +43,62 @@ Aitrium Review is installed by the **reviewers** of a trial, on the Windows PC w
 | Installer | Where it installs | Administrator rights | Updates |
 |---|---|---|---|
 | **Per-user setup.exe** | The signed-in user's profile (`%LOCALAPPDATA%\Aitrium Review`) | **None** | The app checks for new versions itself and offers them in the app. |
-| **MSI** | Per machine, under `Program Files\Aitrium Review` | Required to install, as for any per-machine MSI. The app still runs in the user's context. | **Never checks for updates.** IT installs the newer MSI, which replaces the old version. |
+| **MSI** | Per machine, by default under `Program Files\Aitrium Review` | Required to install, as for any per-machine MSI. The app still runs in the user's context. | **The app's updater is off.** IT installs the newer MSI, which replaces the old version. |
 
-{/* TODO verify: how customers obtain the installers today (download link, portal Downloads page) */}
+With either installer, each Windows user who opens the app gets their own data folder under their own `%LOCALAPPDATA%`.
+
+### Code signing
+
+Release builds sign, as "NewLeaf.ai, Inc." (Authenticode, timestamped): the app executable, the setup.exe and the MSI, the uninstaller, and the executables bundled with the app (its Python runtime and the analysis toolkit). Ordinary DLLs and Python extension modules (`.pyd`) inside the bundle are not individually signed.
 
 ### How in-app updates work (per-user setup.exe)
 
 - About 90 seconds after the app starts, and then every 6 hours, it checks Aitrium's update location for a newer version.
 - A newer version is downloaded in the background. Its signature must match the update key built into the app, and must have been made for the version announced, or the download is discarded.
-- The app **offers** the update and never interrupts a review: a strip says the new version is ready, with **Restart now** and **Later**. On **Restart now**, the app closes its services, runs the installer with a progress bar (no questions, no administrator rights) and reopens.
-- If an update fails to install, the previous version is put back and reopened, and the update is offered again later.
-- Updates replace the program folder only. The data folder (enrollment, sign-in configuration, data sources and prepared cases) is kept.
-- A failed update check is silent to the reviewer and is recorded in `%LOCALAPPDATA%\ai.aitrium.review\logs\updates.log`.
+- The app **offers** the update: a strip says the new version is ready, with **Restart now** and **Later**. Nothing installs until a reviewer chooses **Restart now**. The app then stops its services and leaves the current page, so reviewers should finish what they're doing first. The installer runs with a progress bar, without questions or administrator rights, and normally reopens the app.
+- If an install fails, the installer tries to put the previous version back and reopen it, and records each step in `%LOCALAPPDATA%\ai.aitrium.review\logs\installer.log`. If the app doesn't reopen, open it again from the Start menu; if it doesn't start, run the current setup.exe again. Updates don't change the data folder.
+- Update checks are recorded, best effort, in `%LOCALAPPDATA%\ai.aitrium.review\logs\updates.log`. A failed check isn't shown to the reviewer.
 
 <Tip>
-  To turn off update checks on a PC, set the DWORD `DisableUpdateCheck` = `1` under `HKLM\SOFTWARE\Policies\Aitrium\Review` (whole computer) or `HKCU\SOFTWARE\Policies\Aitrium\Review` (one user). **Settings → Updates** then says that update checks are turned off.
+  To turn off update checks on a PC, set the DWORD `DisableUpdateCheck` = `1` under `HKLM\SOFTWARE\Policies\Aitrium\Review` (whole computer) or `HKCU\SOFTWARE\Policies\Aitrium\Review` (one user). The app reads the policy when it starts, so restart the app after changing it. **Settings → Updates** then says that update checks are turned off.
 </Tip>
 
 ## Enrollment: connecting a PC to Aitrium
 
-Each install is connected to your organization once, on first start:
+Each install is normally connected to your organization with a one-time onboarding code:
 
 1. Aitrium sends a **one-time onboarding code** for the install.
-2. The reviewer opens Aitrium Review and enters the code. The app first shows which hospital the code is for. If it's the wrong hospital, the reviewer stops there and nothing is registered.
-3. On confirmation, Aitrium issues the install its own credentials. The app stores the secret in its private data folder and checks that Aitrium names the same install and organization before it starts any work.
-4. The reviewer **signs in with their Aitrium account**. Every reviewer signs in with their own Aitrium account; the app has no standing shared password.
+2. The reviewer opens Aitrium Review and enters the code. The app sends the code with the PC's details (see [What the app sends to Aitrium](/security/aitrium-review/data-flows#what-the-app-sends-to-aitrium)) and shows which hospital the code is for. If it's the wrong hospital, the reviewer stops there and the install isn't connected.
+3. On confirmation, Aitrium issues the install its own machine credentials. The app stores the secret in a private file in its data folder.
+4. The app then asks Aitrium to confirm the install and organization. If Aitrium names a **different** install or organization, the app undoes the enrollment, and at every later start it holds all work while they differ. If Aitrium can't be reached or gives no clear answer, the app keeps the credentials and starts working; the comparison runs again at each start.
 
-The onboarding code is never logged or shown again after it's entered. At enrollment, the app tells Aitrium the PC's host name, a random install ID, the app version and the platform, so administrators can recognize the install.
+The full onboarding code isn't written to logs; the app keeps only its last four characters as a hint. An install can also be re-enrolled with a new code.
+
+## Sign-in
+
+In the standard desktop configuration, every reviewer signs in with their **own Aitrium account** (email and password, through Google Firebase Authentication), and there is no standing shared password. The app exchanges the sign-in for a short-lived session with its local services and renews it while the reviewer stays signed in. The sign-in library keeps its own sign-in state in the app window's storage on the PC.
+
+Some actions need more than reviewer access:
+
+- Adding or changing data sources after setup, and saving diagnostics, need the Aitrium **administrator** role.
+- **Locate delivery…** (pointing a case at a specific file) needs an administrator, or edit access to a review of that case.
 
 ## System requirements
 
-- **Windows 10 or Windows 11, 64-bit (x64).**
-- Microsoft Edge **WebView2** runtime. It comes with Windows 11; if it's missing, the installer downloads and installs it.
-- No separate Python, database or server software: the app bundles everything it runs.
-- Disk space on the PC's main drive for prepared cases (see [Where data lives](/security/aitrium-review/data-flows#where-data-lives)).
-- Windows' long-path setting is **not** required. The app handles long file paths itself.
-
-{/* TODO verify: a minimum free-disk-space figure for the desktop app (no documented minimum in the product; disk behavior is described on the data-flows page) */}
+- **Windows 10 or Windows 11, 64-bit (x64).** {/* TODO verify: an authoritative supported-OS list for the desktop app */}
+- Microsoft Edge **WebView2** runtime. If it's missing, the installer downloads Microsoft's WebView2 bootstrapper and installs it, which needs internet access at install time. On locked-down PCs, preinstall WebView2.
+- No separate Python, database or server software: the app bundles what it runs.
+- Disk space on the drive that holds the user's profile, for prepared cases (see [Disk use](/security/aitrium-review/data-flows#disk-use)).
+- Windows' machine-wide long-path setting is **not** required for the app's own case folders: the app uses extended-length paths for them.
 
 ## Security reference
 
 <CardGroup cols={2}>
   <Card title="Architecture" icon="sitemap" href="/security/aitrium-review/architecture">
-    What runs on the PC, what runs in Aitrium's cloud, and where datasets come from.
+    What runs on the PC, what the app uses in Aitrium's cloud, and where datasets come from.
   </Card>
   <Card title="Data flows & residency" icon="route" href="/security/aitrium-review/data-flows">
-    The review sequence, what leaves the PC, the firewall allowlist, proxies, and where data lives.
+    The review sequence, what the app sends, the firewall allowlist, proxies, and where data lives.
   </Card>
 </CardGroup>
 

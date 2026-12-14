@@ -1,60 +1,65 @@
 ---
 title: "Architecture"
-description: "What Aitrium Review runs on the PC, what runs in Aitrium's cloud, and where datasets come from."
+description: "What Aitrium Review runs on the PC, what it uses in Aitrium's cloud, and where datasets come from."
 ---
 
 import { Audience } from '/snippets/audience.mdx';
 
 <Audience who="Security and compliance reviewers · Hospital IT" />
 
-Aitrium Review is a desktop window plus a set of local services that run on the reviewer's PC as ordinary user-level processes. It's an outbound client: there is no server to host, nothing to open in the hospital firewall for inbound traffic, and no database outside the PC.
+Aitrium Review is a desktop window plus a set of local services that run on the reviewer's PC as ordinary user-level processes. There is no server for your hospital to host, and the app needs no inbound firewall rule. Its review data is kept in local databases on the PC.
 
 ## On the PC
 
-- **The app window** (`Aitrium Review.exe`), rendered in the Microsoft Edge **WebView2** runtime. The window opens only pages served by the app's own local services on `127.0.0.1`, and refuses to navigate anywhere else.
+- **The app window** (`Aitrium Review.exe`), rendered in the Microsoft Edge **WebView2** runtime. The window loads the app's own local pages and refuses to navigate to any address other than `127.0.0.1` or the app's built-in starting page.
 - **Local services**, started by the window and stopped when it closes:
-  - a review server and a sign-in proxy, both bound to **`127.0.0.1` only**, on ports picked at each start. They aren't reachable from other computers.
-  - a worker that asks Aitrium for new review cases and prepares their datasets,
-  - a folder indexer that finds trial dataset archives in the folders you add.
+  - a review server and a sign-in proxy. Both bind to the IPv4 loopback address **`127.0.0.1`**, on ports picked at each start, so other computers can't reach them. Other programs running on the same PC can.
+  - a worker that asks Aitrium for review cases and prepares their datasets,
+  - a folder indexer that reads the DICOM headers of the files in the folders you add, to find datasets.
 
-  The worker and the indexer open no listening ports. The services run inside one Windows job object, so closing or ending the app ends all of them.
-- **A bundled Python runtime and the analysis toolkit**, installed with the app under its program folder (`python\` and `toolkit\`). The toolkit inspects the DICOM data and computes measurements for Automated QA, such as dose-volume histograms, on the PC. It runs as a child process that talks to the services over standard input and output, not a network port.
-- **The data folder**, `%LOCALAPPDATA%\Aitrium\Review`, kept apart from the program folder. It holds:
-  - the app's local databases (review sessions, findings, sign-offs, the case list and the folder index),
-  - the install's configuration and its enrollment credentials,
+  The worker and the indexer open no listening ports. The app normally runs its services in one Windows job object, so closing the app ends them; if Windows can't create the job, the app ends them with `taskkill` instead.
+- **A bundled Python runtime and the analysis toolkit**, installed with the app under its program folder (`python\` and `toolkit\`). The toolkit inspects DICOM data and computes measurements, such as dose-volume histograms, on the PC. It runs as a child process that talks to the services over standard input and output, not a network port.
+- **The data folder**, by default `%LOCALAPPDATA%\Aitrium\Review`, kept apart from the program folder. It holds:
+  - the app's local databases: review sessions, findings, sign-offs and the case list,
+  - the **folder index**: for every DICOM file found in the folders you add, header details such as study, series and modality, and per patient the **name, ID, birth date and sex**. This includes patients who aren't part of any case. Turning off finding deliveries for a folder doesn't stop it being indexed. Removing the folder as a data source stops indexing it, and the indexer deletes that folder's index entries on its next pass.
+  - the install's configuration, its machine credentials and any proxy settings,
   - prepared copies of cases (the dataset copied in from your share or SFTP, and the working files made from it),
   - the services' logs.
 
-  The app creates this folder with a protected access list: the Windows user, `SYSTEM` and `Administrators` only.
-- **The app's own logs**, in `%LOCALAPPDATA%\ai.aitrium.review\logs` (`launcher.log`, `updates.log`, `installer.log`).
+  The app creates this folder with a protected access list: the Windows user, `SYSTEM` and `Administrators` only. The app doesn't encrypt these files itself and doesn't check whether the disk is encrypted; use your standard disk encryption.
+- **The app's own logs**, in `%LOCALAPPDATA%\ai.aitrium.review\logs` (`launcher.log` and `updates.log`, and `installer.log` for the per-user installer).
 
 | Installer | Program folder |
 |---|---|
 | Per-user setup.exe | `%LOCALAPPDATA%\Aitrium Review` |
-| MSI | `C:\Program Files\Aitrium Review` |
-
-With either installer, each Windows user who opens the app gets their own data folder under their own `%LOCALAPPDATA%`.
+| MSI | By default `C:\Program Files\Aitrium Review` (IT can choose another folder) |
 
 <Note>
-  `SYSTEM` and `Administrators` keep access to the data folder by design, so that hospital backup and IT management tools keep working. The access list protects the data from other ordinary users of the PC, not from its administrators.
+  `SYSTEM` and `Administrators` keep access to the data folder by design, so that hospital backup and IT management tools keep working. The access list protects the data from other ordinary users of the PC, not from its administrators or from software running as the signed-in user.
 </Note>
 
 ## In Aitrium's cloud (managed by Aitrium)
 
-You install nothing server-side. The app uses:
+You install nothing server-side. The desktop app uses:
 
-- **The Aitrium API**, for enrollment, the install's list of review cases, each case's trial configuration and QA rules, and the case's review status and sign-off.
+- **The Aitrium API**, for enrollment, the install's list of review cases, each case's trial configuration and QA rules, reviewer sign-in sessions, colleague look-ups, and the case's status and sign-off.
 - **A managed identity service** (Google Firebase Authentication), for reviewer sign-in.
 - **Cloud storage** (Google Cloud Storage), for the app's signed update files.
+
+Aitrium's platform also holds the trial's own records (trials, sites and submissions) from the submission side. This page describes only what the desktop app exchanges with it; see [What the app sends to Aitrium](/security/aitrium-review/data-flows#what-the-app-sends-to-aitrium).
 
 ## Where datasets come from
 
 Sites submit datasets through AitriumOS to the trial's destination. Aitrium Review reads them from one or both of:
 
-- **A folder or file share at your hospital** that the trial's datasets are moved into. The reviewer adds it in the app (**Settings → Data sources → Add a folder**). The app reads it with the reviewer's own Windows access and never writes, moves, renames or deletes anything there.
-- **The trial's SFTP server**, when the trial delivers there. Aitrium supplies the server's address and credentials with each case; the app downloads the dataset directly from the SFTP server.
+- **A folder or file share at your hospital** that the trial's datasets arrive in. The reviewer adds it in the app (**Settings → Data sources → Add a folder**). The app reads it with the reviewer's own Windows access and never writes, moves, renames or deletes anything there.
+- **The trial's SFTP server**, when the trial delivers there. The app downloads the dataset directly from the SFTP server.
 
-The app tries the sources in the order shown in **Settings → Data sources**, and each source can be turned off for finding deliveries. See [Data source rules](/security/aitrium-review/data-flows#data-source-rules) for which folders are allowed.
+The app tries the sources in the order shown in **Settings → Data sources**, and each source can be turned off for finding deliveries. See [Data source rules](/security/aitrium-review/data-flows#data-source-rules) for which folders are allowed and how datasets are found.
+
+## Automated QA
+
+For most cases the app evaluates the trial's QA rules, which Aitrium supplies with each case, against the dataset on the PC. Some trials supply QA results computed elsewhere, and some cases have no Automated QA.
 
 ## System diagram
 
