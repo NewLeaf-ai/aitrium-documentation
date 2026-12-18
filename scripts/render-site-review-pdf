@@ -131,7 +131,7 @@ def parse_page(text: str) -> tuple[str, str, str, list[tuple[str, str]]]:
             flush_para()
             i += 1
             continue
-        if stripped.startswith("Covers ") and "Download as PDF" in stripped:
+        if stripped.startswith("Covers ") and " · Updated " in stripped:
             flush_para()
             meta = stripped.split("·")[0].strip() + " · " + stripped.split("·")[1].strip()
             i += 1
@@ -443,7 +443,7 @@ def main() -> None:
     title, meta, body, sections = parse_page(PAGE.read_text(encoding="utf-8"))
     m = re.match(r"Covers (.+?) · Updated (.+)", meta)
     if not m:
-        sys.exit("The page needs a line 'Covers <version> · Updated <date> · [Download as PDF](...)'.")
+        sys.exit("The page needs a line 'Covers <version> · Updated <date>'.")
     version, date = m.group(1), m.group(2)
 
     out.parent.mkdir(parents=True, exist_ok=True)
