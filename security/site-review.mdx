@@ -34,7 +34,7 @@ Details: [Deployment & updates](/security/aitrium-os/deployment) · [Architectur
 | **Audit events**: user, action, resource, and time | Aitrium's audit logging service | The audit trail. If the service is unreachable, events wait on the workstation (up to 14 days, 25,000 events or 25 MB) and reach the central log late. |
 | **Connectivity reports**: whether each Aitrium service is reachable, and whether a proxy is used | Aitrium | Support and network diagnostics. |
 
-**Pseudonymized** means this data cannot identify a patient on its own. It is keyed to the trial's patient code, and the hashed plan and structure-set identifiers are one-way fingerprints of the original DICOM identifiers. Only the site, which holds the link between the patient code and its own patient records, and the original files, can connect this data back to a patient. Aitrium never receives that link.
+**Pseudonymized** means this data uses the trial's patient code in place of the patient's name or hospital patient ID. Plan and structure-set identifiers are shortened one-way hashes of the original DICOM identifiers, so they can be matched only by someone who holds the original files. Aitrium receives the trial's patient code but never the site's link between that code and its patient records.
 
 Details: [Data flows & residency](/security/aitrium-os/data-flows)
 
