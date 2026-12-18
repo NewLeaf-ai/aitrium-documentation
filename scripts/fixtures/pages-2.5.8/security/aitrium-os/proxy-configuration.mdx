@@ -1,0 +1,258 @@
+---
+title: "Corporate HTTP proxy"
+description: "Configure and validate AitriumOS with a corporate HTTP proxy, including Windows Integrated Authentication, NTLMv2, and Basic authentication."
+---
+
+import { Audience } from '/snippets/audience.mdx';
+
+<Audience who="Site IT" />
+
+AitriumOS connects through your organization's HTTP proxy to reach its HTTPS services. It supports proxies with no authentication, Windows Integrated Authentication (NTLMv2/Negotiate), and Basic authentication.
+
+<Note>
+  **Applies to AitriumOS for Windows 2.2.5 and later, including the current release, 2.5.8.** If you use an earlier version, update before following this guide.
+</Note>
+
+Start with [Configure the proxy](#configure-the-proxy), then run the [Acceptance Test](#acceptance-test). For screenshots and sign-in help, see [What users will see](#what-users-will-see).
+
+## Configure the proxy
+
+Select the setup that matches your Windows configuration:
+
+| Your configuration | What to do |
+|---|---|
+| **Enabled Windows manual proxy** | AitriumOS detects it automatically. No proxy environment variable is required. Follow [Windows manual proxy](#windows-manual-proxy). |
+| **PAC setup script or WPAD automatic discovery** | AitriumOS 2.2.5 and later follows the policy automatically. No proxy environment variable is required. Follow [PAC or WPAD](#pac-or-wpad). |
+| **PAC selects multiple proxies or requires automatic failover** | AitriumOS uses the first usable proxy the script returns and does not fail over to the alternatives. If your policy depends on failover, configure an explicit address as described in [PAC or WPAD](#pac-or-wpad), or contact [support](#contact-support). |
+
+### Windows manual proxy
+
+1. In **Windows Settings → Network & internet → Proxy → Manual proxy setup**, enable your approved proxy address and port. If already configured, leave it in place.
+2. Fully exit AitriumOS, including any tray process, and launch it again.
+3. Open **Settings → Network** in AitriumOS. Confirm **Connection: Hospital network** and the expected **Detected network**, then select **Test connection**.
+
+AitriumOS reads the proxy settings for the Windows user running the application. Configure the policy for each user on a shared workstation. There is no separate proxy-address field inside AitriumOS.
+
+<Note>
+  Existing `HTTPS_PROXY` or `ALL_PROXY` environment variables can override detection of the Windows manual proxy. Review any previous test or deployment overrides if the detected address is unexpected.
+</Note>
+
+### PAC or WPAD
+
+**From AitriumOS 2.2.5, automatic proxy configuration is honored by background connections.** Earlier versions applied the PAC/WPAD policy only to the Windows sign-in component (WebView2) and sent every background connection direct, which could bypass the proxy without any visible error.
+
+AitriumOS now asks Windows itself — the same WinHTTP resolver the operating system uses — which proxy applies to each Aitrium destination. It reads `AutoConfigURL` and the **Automatically detect settings** policy for the Windows user running the application, evaluates your own PAC script, and honors a `DIRECT` result per destination.
+
+1. Keep the Windows PAC/WPAD policy enabled. No proxy environment variable is required.
+2. Confirm the script returns an approved proxy (or a deliberate `DIRECT`) for every required Aitrium HTTPS destination. See the [destination allowlist](/security/aitrium-os/data-flows#firewall-allowlist).
+3. Fully exit AitriumOS, including any tray process, and launch it again. The policy is read at startup.
+4. Open **Settings → Network** in AitriumOS. **Detected network** names both the proxy address and how it was discovered — `PAC url` or `WPAD auto-detect`. Then select **Test connection**.
+
+If **Detected network** is absent while Windows does have a proxy policy, AitriumOS reports that its background connections are not using your proxy. Treat that as a configuration problem to resolve before submissions, not a cosmetic warning.
+
+**Automatically detect settings** being switched on, as it is by default on Windows, does not count as a proxy policy on its own. If no WPAD configuration is found on the network, AitriumOS connects direct and shows no warning.
+
+<Note>
+  AitriumOS re-checks the destination's proxy every few minutes, so a PAC change takes effect without a restart. If the script was unreachable when AitriumOS started, **Try again** or **Test connection** re-reads it immediately once it is back. Changing between *having* and *not having* a policy at all does require a restart.
+</Note>
+
+#### When an explicit address is still recommended
+
+Automatic discovery removes the need for an environment variable in most deployments. Configure an explicit `HTTPS_PROXY` instead when any of the following apply:
+
+- **Your PAC script returns several proxies with failover semantics.** AitriumOS uses the first usable entry the script returns and does not fail over to the alternatives, so a deployment that depends on failover should name the proxy you want explicitly.
+- **The proxy policy is applied per machine by a tool the user session cannot read** — for example a group policy or management agent that configures the service account or the machine store rather than the signed-in user's Internet Settings. AitriumOS reads the policy for the Windows user running the application, so a policy that account cannot see will not be discovered.
+- **Your site requires all traffic pinned to one audited proxy.** An explicit address fixes the route for every background connection regardless of what the script returns or how the network changes, which is easier to evidence in a security review.
+- **You are troubleshooting an absent Detected network.** If **Settings → Network** shows no **Detected network** while Windows does have a proxy policy, setting the address explicitly confirms whether the problem is discovery or the proxy itself — and restores correct routing immediately while you investigate.
+- **The PAC script is hosted on a slow or intermittently reachable server.** While the script cannot be evaluated, AitriumOS sends its background connections direct, shows a **Proxy configuration unavailable** notice, and retries automatically. On a network that blocks direct traffic, those connections fail until the script is reachable again. An explicit address removes that dependency.
+
+To do that, deploy a machine-level environment variable with your normal IT tooling:
+
+```text
+HTTPS_PROXY=http://proxy.example.org:8080
+```
+
+Sign out of Windows and back in, or restart the workstation, so newly launched applications inherit the setting. Use your actual proxy host and port. Do not include credentials in the variable. An explicit address takes precedence over both the Windows manual proxy and automatic discovery, and pins every background connection to that one proxy.
+
+<Accordion title="Using an existing managed HTTPS_PROXY setting">
+  You can retain an approved `HTTPS_PROXY` deployment. It takes precedence over Windows manual-proxy detection for background connections. Keep the Windows system proxy policy configured for WebView2 sign-in traffic as well.
+
+  Use a machine-level setting for shared workstations; a per-user setting applies only to that account. After changing it, sign out and back in before launching AitriumOS.
+</Accordion>
+
+### Network access requirements
+
+- Permit the required HTTPS destinations through the proxy. See the [destination allowlist](/security/aitrium-os/data-flows#firewall-allowlist).
+- If your proxy performs TLS inspection, install your organization's inspection CA in the Windows certificate store according to your policy.
+- Permit trial-specific SFTP connections separately. See [SFTP transfers bypass the proxy](#sftp-transfers-bypass-the-proxy).
+
+Configuring a proxy does not enforce a workstation-wide ban on direct traffic. Keep your firewall policy in place and verify routing during the Acceptance Test.
+
+### SFTP transfers bypass the proxy
+
+<Warning>
+  **The proxy applies to AitriumOS's HTTPS traffic only.** The SFTP transfer of the prepared dataset to the trial's server always connects **directly** from the workstation, on the trial's configured port (usually TCP 22). It cannot be sent through an HTTP proxy, and a proxy or PAC setting has no effect on it.
+</Warning>
+
+On a network that blocks direct outbound traffic, add a firewall exception for the trial's SFTP host and port, and allow the AitriumOS program `NewLeaf.exe` rather than only the port. The host and port are listed in **Settings → Network → Upload destinations**, where **Check now** confirms the connection. See [transfer destinations](/security/aitrium-os/data-flows#transfer-to-the-trial-organization) and [Upload connection troubleshooting](/aitrium-os/connection-troubleshooting).
+
+## Authentication and credential protection
+
+AitriumOS first tries the proxy without credentials. If authentication is required, it attempts Windows sign-in, then a saved network credential. If neither succeeds, it presents the network sign-in form.
+
+| Proxy authentication | Expected behavior |
+|---|---|
+| **None** | Connects without a network sign-in prompt. |
+| **NTLMv2 / Negotiate** | Uses Windows SSPI to attempt authentication with the signed-in Windows session. Kerberos selection depends on your domain and proxy configuration and requires validation in your environment. |
+| **Basic** | Uses a saved proxy credential or asks the user to sign in. |
+
+Network credentials are separate from the user's Aitrium account. NTLMv1 has not been validated and is not recommended.
+
+When Windows sign-in succeeds, AitriumOS stores no additional network password. User-entered passwords are protected at rest with Windows DPAPI in the current user's context and are excluded from application logs and support bundles. **Forget sign-in** removes the saved credential. A rejected saved password is marked invalid so AitriumOS does not repeatedly retry it.
+
+## What users will see
+
+Which screens appear depends on your network configuration. These Windows screenshots use a local test proxy; `127.0.0.1:8888` is an example, not an address to configure at your site.
+
+### Automatic connection
+
+If the proxy accepts the current Windows sign-in, AitriumOS connects without asking for another password. The header displays **Hospital network**, and **Settings → Network** shows **Sign-in: Windows sign-in**.
+
+A proxy that does not require authentication also connects without a sign-in form. Check **Connection** and **Detected network** in Network settings to see the configured route; the authenticated **Hospital network** header indicator may not appear for this connection.
+
+### Hospital-network sign-in requested
+
+**When it appears:** The proxy requires credentials and automatic authentication has not completed successfully.
+
+The screen is titled **Connect through your hospital network** and explains why another sign-in is needed. Enter the hospital-network username and password specified by your IT team, then select **Connect to Aitrium**. These may differ from your Aitrium account credentials.
+
+You can select **Continue with local tools** while your IT team helps resolve access.
+
+<Frame caption="Hospital-network sign-in. The footer has an outdated version label; check the application header for the installed version.">
+  <img src="/public/images/networking/hospital-network-sign-in.png" alt="AitriumOS network sign-in screen with username and password fields, Connect to Aitrium, and Continue with local tools" />
+</Frame>
+
+### Credentials rejected or no longer accepted
+
+**When it appears:** A connection attempt using the entered credentials did not succeed. The form displays **We couldn’t verify these details** and allows another attempt.
+
+If a saved credential has been rejected, the title changes to **Update your hospital network sign-in**, with an **Update and reconnect** button. Enter your current work password or ask IT to confirm your account's proxy access. This message alone does not establish that a password has expired.
+
+### Continuing with local tools
+
+**When it appears:** You choose to continue while network sign-in remains unresolved.
+
+The application opens with **Network sign-in needed** in the header and a persistent **Hospital network sign-in needed** banner. Local tools remain available. Previously loaded project information may still be visible, but live refreshes and submissions may fail until you reconnect.
+
+<Frame caption="The network warning remains visible while previously loaded project information is on screen. A separate data-transfer status does not confirm access to Aitrium services.">
+  <img src="/public/images/networking/network-local-tools.png" alt="Trial dashboard with Network sign-in needed in the header and a hospital-network warning banner containing a Sign in button" />
+</Frame>
+
+<Note>
+  Use **Settings → Network → Test connection** to check live connectivity. Previously loaded data and separate transfer connections can remain visible while access to Aitrium services is unavailable.
+</Note>
+
+### Reconnecting from the current page
+
+Select **Sign in** on the banner to open the hospital-network sign-in dialog without leaving the page. You can also select the header's **Network sign-in needed** indicator and choose **Sign in** or **Network settings**.
+
+<Frame caption="Sign in to reconnect without leaving the current page.">
+  <img src="/public/images/networking/network-reconnect-dialog.png" alt="Hospital-network sign-in dialog displayed over the current trial dashboard" />
+</Frame>
+
+After successful sign-in, AitriumOS clears the resolved warning and refreshes project and integration information without reloading the application. Check the status of any previously failed submission before retrying it.
+
+### Reviewing or removing a saved sign-in
+
+Open **Settings → Network** to review the connection:
+
+<Frame caption="Network settings shows the detected proxy and an Add sign-in action when authentication is needed.">
+  <img src="/public/images/networking/network-settings-sign-in-needed.png" alt="Network settings showing Network sign-in needed, detected proxy 127.0.0.1:8888, Test connection, and Add sign-in" />
+</Frame>
+
+| Field or action | What it tells you or does |
+|---|---|
+| **Connection: Hospital network** | AitriumOS detected a configured proxy route. |
+| **Detected network** | Shows the proxy host and port; this field is informational. |
+| **Sign-in: Windows sign-in** | The current Windows session authenticated the connection. |
+| **Signed in as** | Identifies the separately saved network account, when present. |
+| **Test connection** | Checks whether AitriumOS can reach its services. |
+| **Add sign-in / Change sign-in** | Opens the network credential form when available. |
+| **Forget sign-in** | Removes AitriumOS's saved network credential after confirmation. |
+
+Removing a saved sign-in does not sign you out of Aitrium or Windows, and does not change the workstation's proxy configuration. Windows may still authenticate automatically, or existing proxy sessions may remain usable. If another sign-in is required, AitriumOS presents the same recovery flow described above.
+
+### Other connection messages
+
+| Message | What to do |
+|---|---|
+| **Can't reach Aitrium** | Check the workstation connection. IT may need to check the proxy and permitted destinations. Select **Try again** once connectivity is restored. This message does not necessarily mean credentials are needed. |
+| **Updates unavailable** | The update check failed while the Aitrium API remained reachable. Ask IT to check access to the update service. This warning alone does not block other workflows; their destinations must still be reachable. |
+
+Windows may also display a proxy sign-in prompt alongside the AitriumOS form. Follow your IT team's guidance for the expected proxy.
+
+After correcting a connection issue, use **Try again** or **Test connection** to recheck it. If IT changes the proxy address or configuration, fully exit and reopen AitriumOS to pick up the new route.
+
+## Acceptance Test
+
+Follow these steps on a managed Windows workstation using your organization's intended proxy policy.
+
+<Steps>
+  <Step title="Confirm the route">
+    Configure the proxy, fully exit AitriumOS, and reopen it. Sign in to your Aitrium account.
+  </Step>
+  <Step title="Authenticate if requested">
+    If **Connect through your hospital network** appears, sign in with an account approved by your IT team for testing.
+  </Step>
+  <Step title="Check Network settings">
+    Open **Settings → Network** and confirm:
+
+    - **Connection** is **Hospital network**.
+    - **Detected network** shows the expected proxy host and port.
+    - **Test connection** reports success.
+  </Step>
+  <Step title="Check online features">
+    Confirm that projects and integration status refresh and the application update check succeeds. In **Settings → Network → Upload destinations**, select **Check now** for each trial's SFTP server and confirm it shows **Reachable**; then confirm a test submission reaches its configured destination.
+  </Step>
+  <Step title="Verify network policy">
+    With your intended firewall restrictions active, confirm in proxy or firewall logs that Aitrium HTTPS traffic uses the approved proxy. If a temporary direct-HTTPS exception was granted, disable it for this test while retaining required SFTP access.
+  </Step>
+  <Step title="Test removal and recovery">
+    If a separate credential was saved, select **Forget sign-in** and reconnect when prompted. Confirm that warnings clear and project and integration information refresh. Windows authentication or an existing proxy session may keep the connection working after the saved credential is removed.
+  </Step>
+  <Step title="Check sign-in after restarting">
+    Fully exit and reopen AitriumOS. Confirm that Windows authentication or the saved network sign-in restores connectivity as expected.
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+### Network settings shows `Connection: Direct`
+
+- Confirm the proxy was enabled before AitriumOS started.
+- Fully exit AitriumOS, including any background or tray process, and reopen it.
+- Confirm the proxy is configured for the same Windows user running AitriumOS.
+- For **Use setup script** or **Automatically detect settings**, follow [PAC or WPAD](#pac-or-wpad).
+
+### The connection fails without showing network sign-in
+
+The proxy may be unreachable, may be closing the connection without a standard `407` response, or may be advertising an unsupported authentication scheme. Check the response in your proxy logs for the status code and authentication scheme names. You do not need to share raw authentication headers for initial troubleshooting.
+
+### A saved password stopped working
+
+Open **Settings → Network → Change sign-in** and enter the user's current network password. AitriumOS deliberately avoids repeated attempts with a rejected saved password to reduce the risk of account lockout.
+
+### TLS or certificate errors occur
+
+If your organization performs TLS inspection, ensure its root CA is installed in the Windows certificate store according to your workstation policy.
+
+## Contact support
+
+Contact [Aitrium support](mailto:support@aitriumos.com) with:
+
+- Your AitriumOS version and Windows domain/join status
+- The proxy configuration method: manual, PAC, or WPAD; whether one fixed proxy can be used
+- The proxy product, authentication method, and whether TLS inspection is enabled, if known
+- Which Acceptance Test steps passed or failed and any redacted application error message
+
+Please do not send passwords, authentication tokens, internal proxy addresses, PAC files, or unredacted logs by email. Your IT team can verify routing in its own logs and report the outcome. If further technical information is needed, we can coordinate through your organization's approved support channel.
