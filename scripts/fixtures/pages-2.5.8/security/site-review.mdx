@@ -7,7 +7,7 @@ import { Audience } from '/snippets/audience.mdx';
 
 <Audience who="IT, security, and data protection reviewers at participating sites" />
 
-Covers AitriumOS 2.5.8 · Updated December 18, 2026 · [Download as PDF](/public/downloads/aitrium-site-it-privacy-review.pdf)
+Covers AitriumOS 2.5.8 · Updated December 18, 2026 · [Download as PDF](https://storage.googleapis.com/aitrium-docs-downloads/aitrium-site-it-privacy-review.pdf)
 
 This page answers a participating site's IT, security, and privacy review in one place. Each section links to the detailed page. Aitrium is provided by **NewLeaf.ai, Inc. DBA Aitrium**.
 
@@ -31,9 +31,10 @@ Details: [Deployment & updates](/security/aitrium-os/deployment) · [Architectur
 | **Pseudonymized dataset metadata and quality results**: studies, series, modalities, and file counts with de-identified identifiers, the trial's patient code, and quality facts such as dose-volume histograms | Aitrium | Lets the trial organization confirm a submission is complete and run automated quality checks. |
 | **Structure names**, as entered in the plan and before the dataset is de-identified (for example `Rectum` or `PTV_6000`), with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context (for protocol trials, including the trial's patient code) | Aitrium's structure standardization service. For names that are not exact matches, it passes Google Gemini (Vertex AI) those names with their attributes, names already matched in the same structure set as context, and the trial's structure list and regimen. When more than one study could fill a trial requirement, the service may also pass Gemini counts and sample structure names per candidate study, under random tokens, to rank them. Gemini does not receive the hashed identifiers or the patient code. | Matching the site's structure names to the trial's nomenclature. The request has no images and no patient name, hospital patient ID, or date of birth fields. |
 | **Sign-in**: email and password | Google Firebase Authentication | Signing in. |
-| **Sign-in with Microsoft single sign-on** (only if the site's organization uses it) | Aitrium's sign-in service and Microsoft (`login.microsoftonline.com`) | Signing in through the organization's own Microsoft account. |
 | **Audit events**: user, action, resource, and time | Aitrium's audit logging service | The audit trail. If the service is unreachable, events wait on the workstation (up to 14 days, 25,000 events or 25 MB) and reach the central log late. |
 | **Connectivity reports**: whether each Aitrium service is reachable, and whether a proxy is used | Aitrium | Support and network diagnostics. |
+
+**Pseudonymized** means this data uses the trial's patient code in place of the patient's name or hospital patient ID. Plan and structure-set identifiers are shortened one-way hashes of the original DICOM identifiers: they cannot be reversed, but someone who already has those identifiers, such as the site, can match them. Aitrium receives the trial's patient code but never the site's link between that code and its patient records.
 
 Details: [Data flows & residency](/security/aitrium-os/data-flows)
 
@@ -45,8 +46,6 @@ Allow outbound **HTTPS (TCP 443)** from the workstation to:
 |---|---|
 | `api.aitriumos.com` | Trials, policies, and submission records |
 | `identitytoolkit.googleapis.com`, `securetoken.googleapis.com` | Sign-in |
-| `newleaf-auth-service-336813653216.us-central1.run.app` | Sign-in: single sign-on lookup |
-| `login.microsoftonline.com` | Only for organizations that use Microsoft single sign-on |
 | `rt-plan-standardizer-api-336813653216.us-central1.run.app` | Structure standardization |
 | `audit-logging-microservice-336813653216.us-central1.run.app` | Audit trail |
 | `storage.googleapis.com` | Application updates |
@@ -57,7 +56,7 @@ Details, including what happens if a destination is blocked: [Firewall allowlist
 
 ## De-identification
 
-De-identification runs **on the workstation**, applying the de-identification policy the trial organization defines for its trial, exactly as written. AitriumOS de-identifies a working copy of the selected files and checks the result. The dataset is sent to the trial organization only after de-identification and that check have completed. Structure names are sent for standardization before this step, as described [above](/security/site-review#what-data-leaves-the-site).
+De-identification runs **on the workstation**, applying the de-identification policy the trial organization defines for its trial, exactly as written. AitriumOS de-identifies a working copy of the selected files and checks the result. De-identification applies to the DICOM metadata: the attributes in each file's header, such as names, identifiers, dates, and private tags. AitriumOS does not change image pixel data, so text burned into the pixels of an image is not removed. The dataset is sent to the trial organization only after de-identification and that check have completed. Structure names are sent for standardization before this step, as described [above](/security/site-review#what-data-leaves-the-site).
 
 ## Local data handling
 
@@ -69,7 +68,7 @@ Details: [Transfer credentials](/security/aitrium-os/data-flows#transfer-credent
 
 ## Access and sign-in
 
-- **Individual accounts.** Each user signs in with their own account: email and password, or Microsoft single sign-on if the site's organization sets it up. With single sign-on, the organization's own policies, such as multi-factor authentication, apply.
+- **Individual accounts.** Each user signs in with their own account, using email and password.
 - **The site manages its own users.** The site's administrators invite and remove their users. Invitations expire after 7 days.
 - **Scoped to the trial.** Users see only the trials their site participates in and they are granted. Viewing a trial and sending data to it are separate rights.
 - **Enforced by the server** on every request.

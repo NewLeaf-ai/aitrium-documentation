@@ -5,7 +5,8 @@
 #
 # This updates the validation page, the site review's cover line and "current release"
 # notes, re-renders the site review PDF, and opens a pull request for review. It never
-# merges. scripts/update-release-validation refuses (and nothing is pushed) unless both
+# merges; the PR body carries the manual upload of the PDF to gs://aitrium-docs-downloads,
+# which CI has no access to. scripts/update-release-validation refuses (and nothing is pushed) unless both
 # installers of that tag are Authenticode-valid (expected publisher, RFC 3161 timestamp)
 # and have zero VirusTotal detections, and it never overwrites hand-written content.
 name: release-validation
@@ -86,7 +87,14 @@ jobs:
           - Validation page: ${version} is the current release (signing, hash manifest, VirusTotal results and report links); the release before it moves to Previous release.
           - Site review: cover line and PDF re-rendered; \"current release\" notes updated.
 
-          Review the wording and the VirusTotal links before merging. This workflow never merges."
+          Review the wording and the VirusTotal links before merging. This workflow never merges.
+          The PDF was rendered on Linux: body text is embedded Inter; code spans (hashes) use the runner's monospace font.
+
+          After merging, publish the PDF to its public bucket (CI has no access to it), from this repo at merged main:
+
+          \`\`\`bash
+          gcloud storage cp public/downloads/aitrium-site-it-privacy-review.pdf gs://aitrium-docs-downloads/aitrium-site-it-privacy-review.pdf --cache-control=\"public, max-age=300\" --content-type=application/pdf
+          \`\`\`"
           if url="$(gh pr create --base main --head "$branch" \
                  --title "docs(security): AitriumOS ${version} validation record" --body "$body")"; then
             echo "Opened $url" | tee -a "$GITHUB_STEP_SUMMARY"
