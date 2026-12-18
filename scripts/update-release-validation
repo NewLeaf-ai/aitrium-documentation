@@ -27,7 +27,9 @@ Only the Python standard library is used.
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import tempfile
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,6 +68,9 @@ def long_date(d: datetime) -> str:
 
 
 COUNTERS = ("malicious", "suspicious", "undetected", "harmless")
+# Must match EXPECTED_PUBLISHER in newleaf-native scripts/virustotal_scan.py: the
+# Authenticode signer (certificate simple name) of every AitriumOS installer.
+EXPECTED_PUBLISHER = "Spencer Johnson"
 NAMES = {"msi": "AitriumOS_{v}_x64_en-US.msi", "nsis": "AitriumOS_{v}_x64-setup.exe"}
 
 
@@ -100,8 +105,8 @@ def load_record(record: dict) -> dict:
             issues.append(f"{kind}: bad sha256")
         if sig.get("status") != "Valid" or sig.get("timestamped") is not True or sig.get("rfc3161") is not True:
             issues.append(f"{kind}: Authenticode is not Valid with an RFC 3161 timestamp")
-        if not sig.get("signer"):
-            issues.append(f"{kind}: no signer recorded")
+        if sig.get("signer") != EXPECTED_PUBLISHER:
+            issues.append(f"{kind}: signed by {sig.get('signer')!r}, not {EXPECTED_PUBLISHER!r}")
         if not str(sig.get("signer_issuer", "")).startswith("Microsoft ID Verified CS"):
             issues.append(f"{kind}: not signed through Microsoft Trusted Signing")
         if "Microsoft" not in str(sig.get("timestamper_issuer", "")):
@@ -227,6 +232,26 @@ def parse_current(section: str) -> dict:
     return r
 
 
+PENDING_ROW_RE = re.compile(
+    r"^\| \*\*Multi-engine static scan\*\* \(VirusTotal\) \| Results for (\d+\.\d+\.\d+) will be "
+    r"published here\. The most recent published scan is for \d+\.\d+\.\d+, below\. \|$", re.M)
+
+
+def _is_rendered(section: str, r: dict) -> bool:
+    try:
+        on_page = parse_current(section.rstrip("\n") + "\n")
+    except Refused:
+        return False
+    return all(on_page[k]["sha256"] == r[k]["sha256"] for k in ("msi", "nsis"))
+
+
+def _is_pending(section: str, r: dict) -> bool:
+    pending = PENDING_ROW_RE.search(section)
+    return (bool(pending) and pending.group(1) == r["version"]
+            and "**Independent verification (VirusTotal" not in section
+            and _without_scan(section) == _without_scan(current_section(r)))
+
+
 def _without_scan(section: str) -> str:
     """The section minus the scan row and the report links: what is fixed before a scan."""
     lines = [l for l in section.rstrip("\n").split("\n")
@@ -252,9 +277,9 @@ def update_validation(text: str, r: dict) -> str:
     if version_key(r["version"]) < version_key(on_page):
         raise Refused(f"{r['version']} is older than the current release on the page ({on_page})")
     if r["version"] == on_page:  # re-render the same release, keep its predecessor
-        # Only over what this script renders, or that with the scan result still pending:
-        # never over hand-written content or different hashes.
-        if _without_scan(current) != _without_scan(current_section(r)):
+        # Only over exactly what this script renders for the same hashes, or exactly the
+        # "results will be published here" template: never over hand-written content.
+        if not (_is_rendered(current, r) or _is_pending(current, r)):
             raise Refused(f"the current release section ({on_page}) differs from the record "
                           "(hand edits or different hashes); update it by hand")
         return head + current_section(r) + "\n" + previous
@@ -290,14 +315,30 @@ def update_all(root: Path, record: dict, updated: str) -> list:
         new = update_cover(text, r["version"], updated)
         if new != text:
             changes[path] = new
-    staged = []
-    for page, text in changes.items():
-        tmp = page.with_name(page.name + ".tmp")
-        tmp.write_text(text, encoding="utf-8")
-        staged.append((tmp, page))
-    for tmp, page in staged:
-        tmp.replace(page)
+    _write_all(changes)
     return sorted(str(p.relative_to(root)) for p in changes)
+
+
+def _write_all(changes: dict) -> None:
+    """Stage every page in a unique temp file beside it, then swap them in; on any
+    failure restore the pages already swapped and remove the temp files."""
+    staged, originals = [], {}
+    try:
+        for page, text in changes.items():
+            fd, tmp = tempfile.mkstemp(prefix=f".{page.name}.", suffix=".tmp", dir=page.parent)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            staged.append((Path(tmp), page))
+        for tmp, page in staged:
+            originals[page] = page.read_text(encoding="utf-8")
+            os.replace(tmp, page)
+    except BaseException:
+        for page, text in originals.items():
+            page.write_text(text, encoding="utf-8")
+        raise
+    finally:
+        for tmp, _ in staged:
+            tmp.unlink(missing_ok=True)
 
 
 def main(argv=None) -> int:

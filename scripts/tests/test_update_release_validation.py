@@ -106,7 +106,7 @@ class UpdateTests(unittest.TestCase):
         for field, value, msg in (("status", "NotSigned", "not Valid"),
                                   ("timestamped", False, "RFC 3161"),
                                   ("rfc3161", False, "RFC 3161"),
-                                  ("signer", "", "no signer"),
+                                  ("signer", "", "signed by ''"),
                                   ("signer_issuer", "Other CA", "Trusted Signing")):
             bad = record_259()
             bad["files"][0]["authenticode"][field] = value
@@ -145,6 +145,41 @@ class UpdateTests(unittest.TestCase):
         self.page.write_text(text)
         with self.assertRaisesRegex(urv.Refused, "differs from the record"):
             self.run_update(FIXTURE)
+
+    def test_same_version_never_overwrites_a_reviewers_scan_note(self):
+        text = self.page.read_text().replace(
+            urv.SCAN_ROW.format(msi=62, nsis=65),
+            "| **Multi-engine static scan** (including major EDR/AV vendors, via VirusTotal) | "
+            "Under review: one engine flagged the NSIS installer. |")
+        self.page.write_text(text)
+        with self.assertRaisesRegex(urv.Refused, "differs from the record"):
+            self.run_update(FIXTURE)
+
+    def test_other_publisher_is_refused(self):
+        bad = record_259()
+        bad["files"][0]["authenticode"]["signer"] = "Other"
+        with self.assertRaisesRegex(urv.Refused, "signed by 'Other'"):
+            self.run_update(bad)
+
+    def test_failed_write_restores_every_page(self):
+        original_replace = urv.os.replace
+        calls = {"n": 0}
+
+        def flaky(src, dst):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise OSError("disk full")
+            return original_replace(src, dst)
+
+        urv.os.replace = flaky
+        try:
+            with self.assertRaises(OSError):
+                self.run_update(record_259())
+        finally:
+            urv.os.replace = original_replace
+        for path, original in self.original.items():
+            self.assertEqual(path.read_text(), original, path)
+        self.assertEqual(list(self.root.rglob("*.tmp")), [])
 
     def test_rerun_on_a_later_day_does_not_move_the_cover_date(self):
         self.assertEqual(self.run_update(FIXTURE, updated="December 20, 2026"), [])
