@@ -21,15 +21,20 @@ PENDING_ROW = ("| **Multi-engine static scan** (VirusTotal) | Results for 2.5.8 
                "The most recent published scan is for 2.5.2, below. |")
 
 
-def record_259():
+def record_for(version, shas=("1" * 64, "2" * 64)):
     r = copy.deepcopy(FIXTURE)
-    r["tag"], r["version"] = "v2.5.9", "2.5.9"
-    for f, sha in zip(r["files"], ("1" * 64, "2" * 64)):
-        f["name"] = f["name"].replace("2.5.8", "2.5.9")
+    r["tag"], r["version"] = "v" + version, version
+    for f, sha in zip(r["files"], shas):
+        f["name"] = f["name"].replace("2.5.8", version)
         f["sha256"] = sha
         f["virustotal"]["report_url"] = "https://www.virustotal.com/gui/file/" + sha
         f["virustotal"]["analysis_date"] = "2027-01-05T09:00:00Z"
-    r["files"][0]["virustotal"]["engines_total"] = 61
+    return r
+
+
+def record_259():
+    r = record_for("2.5.9")
+    r["files"][0]["virustotal"].update(engines_total=61, undetected=61)
     return r
 
 
@@ -99,7 +104,9 @@ class UpdateTests(unittest.TestCase):
 
     def test_signature_problems_are_refused(self):
         for field, value, msg in (("status", "NotSigned", "not Valid"),
-                                  ("timestamped", False, "not Valid and timestamped"),
+                                  ("timestamped", False, "RFC 3161"),
+                                  ("rfc3161", False, "RFC 3161"),
+                                  ("signer", "", "no signer"),
                                   ("signer_issuer", "Other CA", "Trusted Signing")):
             bad = record_259()
             bad["files"][0]["authenticode"][field] = value
@@ -113,8 +120,7 @@ class UpdateTests(unittest.TestCase):
             self.run_update(bad)
 
     def test_older_version_is_refused(self):
-        old = copy.deepcopy(FIXTURE)
-        old["tag"] = "v2.5.2"
+        old = record_for("2.5.2")
         with self.assertRaisesRegex(urv.Refused, "older than the current release"):
             self.run_update(old)
 
@@ -129,6 +135,46 @@ class UpdateTests(unittest.TestCase):
         self.page.write_text(text)
         with self.assertRaisesRegex(urv.Refused, "no clean scan result"):
             self.run_update(record_259())
+
+
+    def test_same_version_with_different_hashes_or_hand_edits_is_refused(self):
+        other = record_for("2.5.8")
+        with self.assertRaisesRegex(urv.Refused, "differs from the record"):
+            self.run_update(other)
+        text = self.page.read_text().replace("Get-FileHash <file>", "Get-FileHash <path>")
+        self.page.write_text(text)
+        with self.assertRaisesRegex(urv.Refused, "differs from the record"):
+            self.run_update(FIXTURE)
+
+    def test_rerun_on_a_later_day_does_not_move_the_cover_date(self):
+        self.assertEqual(self.run_update(FIXTURE, updated="December 20, 2026"), [])
+        self.assertIn("Updated December 18, 2026", (self.root / urv.SITE_REVIEW).read_text())
+
+    def test_different_scan_days_are_both_shown(self):
+        r = record_259()
+        r["files"][1]["virustotal"]["analysis_date"] = "2027-01-06T09:00:00Z"
+        self.run_update(r)
+        self.assertIn("scanned January 5, 2027 (MSI) and January 6, 2027 (NSIS)", self.page.read_text())
+        # and that section still demotes cleanly
+        self.run_update(record_for("2.6.0", ("3" * 64, "4" * 64)))
+        self.assertIn("Previous release: AitriumOS 2.5.9", self.page.read_text())
+
+    def test_relabeled_or_malformed_records_are_refused(self):
+        relabeled = copy.deepcopy(FIXTURE)
+        relabeled["tag"], relabeled["version"] = "v2.5.9", "2.5.9"
+        with self.assertRaisesRegex(urv.Refused, "does not match v2.5.9"):
+            self.run_update(relabeled)
+        for mutate, msg in ((lambda vt: vt.pop("malicious"), "counters"),
+                            (lambda vt: vt.update(detections=[{"engine": "E"}]), "detection"),
+                            (lambda vt: vt.update(engines_total=70), "do not add up")):
+            bad = record_259()
+            mutate(bad["files"][0]["virustotal"])
+            with self.assertRaisesRegex(urv.Refused, msg):
+                self.run_update(bad)
+        dup = record_259()
+        dup["files"][1] = dup["files"][0]
+        with self.assertRaisesRegex(urv.Refused, "exactly the msi and nsis"):
+            self.run_update(dup)
 
 
 if __name__ == "__main__":

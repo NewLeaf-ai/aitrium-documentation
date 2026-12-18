@@ -15,9 +15,10 @@ when a version is promoted:
 - security/site-review.mdx: the cover line "Covers AitriumOS <v> · Updated <date>".
 - Any page saying "including the current release, <v>".
 
-It refuses, and changes nothing, unless both installers have a Valid Authenticode
-signature with a Microsoft RFC 3161 timestamp and zero malicious or suspicious
-VirusTotal results: anything else needs a person to review and word it.
+It refuses, and changes nothing, unless both installers of that tag have a Valid
+Authenticode signature (Microsoft Trusted Signing, expected publisher, RFC 3161
+timestamp) and zero malicious or suspicious VirusTotal results: anything else needs a
+person to review and word it. It never overwrites hand-written content.
 Re-render the PDF afterwards with scripts/render-site-review-pdf.
 
 Only the Python standard library is used.
@@ -64,55 +65,70 @@ def long_date(d: datetime) -> str:
 # --------------------------------------------------------------------------- record
 
 
+COUNTERS = ("malicious", "suspicious", "undetected", "harmless")
+NAMES = {"msi": "AitriumOS_{v}_x64_en-US.msi", "nsis": "AitriumOS_{v}_x64-setup.exe"}
+
+
+def _count(vt: dict, key: str):
+    value = vt.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
 def load_record(record: dict) -> dict:
-    """Check the stage-1 record and reduce it to what the pages need."""
+    """Check the stage-1 record and reduce it to what the pages need. Strict: anything
+    but two Valid, RFC 3161-timestamped, zero-detection installers of this tag is refused."""
     issues = []
     m = TAG_RE.match(str(record.get("tag", "")))
     if record.get("schema") != 1:
         issues.append(f"unknown schema {record.get('schema')!r}")
-    if not m:
-        issues.append(f"not a release tag: {record.get('tag')!r}")
-    files = {f.get("kind"): f for f in record.get("files", [])}
-    if sorted(files) != ["msi", "nsis"]:
-        issues.append(f"expected the msi and nsis installers, got {sorted(files)}")
-    dates = []
-    for kind in ("msi", "nsis"):
-        f = files.get(kind)
-        if not f:
-            continue
+    if not m or record.get("version") != ".".join(m.groups()):
+        raise Refused(f"bad tag/version {record.get('tag')!r}/{record.get('version')!r}")
+    version = ".".join(m.groups())
+    files = record.get("files") if isinstance(record.get("files"), list) else []
+    if [f.get("kind") for f in files] != ["msi", "nsis"]:
+        raise Refused(f"expected exactly the msi and nsis installers, got {[f.get('kind') for f in files]}")
+    out = {"version": version}
+    dates = {}
+    for f in files:
+        kind = f["kind"]
         sig = f.get("authenticode") or {}
         vt = f.get("virustotal") or {}
-        if not SHA256_RE.match(str(f.get("sha256", ""))):
+        sha = str(f.get("sha256", ""))
+        if f.get("name") != NAMES[kind].format(v=version):
+            issues.append(f"{kind}: file name {f.get('name')!r} does not match {record['tag']}")
+        if not SHA256_RE.match(sha):
             issues.append(f"{kind}: bad sha256")
-        if sig.get("status") != "Valid" or sig.get("timestamped") is not True:
-            issues.append(f"{kind}: Authenticode is not Valid and timestamped")
+        if sig.get("status") != "Valid" or sig.get("timestamped") is not True or sig.get("rfc3161") is not True:
+            issues.append(f"{kind}: Authenticode is not Valid with an RFC 3161 timestamp")
+        if not sig.get("signer"):
+            issues.append(f"{kind}: no signer recorded")
         if not str(sig.get("signer_issuer", "")).startswith("Microsoft ID Verified CS"):
             issues.append(f"{kind}: not signed through Microsoft Trusted Signing")
         if "Microsoft" not in str(sig.get("timestamper_issuer", "")):
             issues.append(f"{kind}: timestamp is not from a Microsoft authority")
-        hits = int(vt.get("malicious", 0)) + int(vt.get("suspicious", 0))
-        if hits:
+        counts = {k: _count(vt, k) for k in COUNTERS + ("engines_total",)}
+        if None in counts.values():
+            issues.append(f"{kind}: missing or invalid VirusTotal counters")
+            continue
+        hits = counts["malicious"] + counts["suspicious"]
+        if hits or vt.get("detections") != []:
             issues.append(f"{kind}: {hits} VirusTotal detection(s)")
-        if int(vt.get("engines_total", 0)) <= 0:
-            issues.append(f"{kind}: no VirusTotal engine results")
-        expected_url = "https://www.virustotal.com/gui/file/" + str(f.get("sha256"))
-        if vt.get("report_url") != expected_url:
+        if counts["engines_total"] <= 0 or counts["engines_total"] != sum(counts[k] for k in COUNTERS):
+            issues.append(f"{kind}: VirusTotal engine counts do not add up")
+        if vt.get("report_url") != "https://www.virustotal.com/gui/file/" + sha:
             issues.append(f"{kind}: report URL does not match the file hash")
         try:
-            dates.append(datetime.strptime(vt["analysis_date"], "%Y-%m-%dT%H:%M:%SZ"))
-        except (KeyError, ValueError):
+            dates[kind] = datetime.strptime(str(vt.get("analysis_date")), "%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
             issues.append(f"{kind}: bad analysis_date")
+        out[kind] = {"sha256": sha, "engines": counts["engines_total"], "url": vt.get("report_url")}
     if issues:
         raise Refused("; ".join(issues))
-    version = ".".join(m.groups())
-    return {
-        "version": version,
-        "msi": {"sha256": files["msi"]["sha256"], "engines": files["msi"]["virustotal"]["engines_total"],
-                "url": files["msi"]["virustotal"]["report_url"]},
-        "nsis": {"sha256": files["nsis"]["sha256"], "engines": files["nsis"]["virustotal"]["engines_total"],
-                 "url": files["nsis"]["virustotal"]["report_url"]},
-        "scanned": long_date(max(dates)),
-    }
+    if dates["msi"].date() == dates["nsis"].date():
+        out["scanned"] = long_date(dates["msi"])
+    else:
+        out["scanned"] = f"{long_date(dates['msi'])} (MSI) and {long_date(dates['nsis'])} (NSIS)"
+    return out
 
 
 # --------------------------------------------------------------------------- sections
@@ -195,7 +211,7 @@ def parse_current(section: str) -> dict:
     msi = grab(rf"^\| `AitriumOS_{re.escape(v)}_x64_en-US\.msi` \(MSI\) \| `([0-9a-f]{{64}})` \|$", "MSI hash")
     nsis = grab(rf"^\| `AitriumOS_{re.escape(v)}_x64-setup\.exe` \(NSIS\) \| `([0-9a-f]{{64}})` \|$", "NSIS hash")
     counts = grab(r"✅ Clean: 0 detections on both installers \(0/(\d+) MSI, 0/(\d+) NSIS\)\.", "clean scan result")
-    scanned = grab(r"^\*\*Independent verification \(VirusTotal, scanned ([A-Z][a-z]+ \d{1,2}, \d{4})\):\*\*$",
+    scanned = grab(r"^\*\*Independent verification \(VirusTotal, scanned (.+?)\):\*\*$",
                    "VirusTotal report links")
     r = {
         "version": v,
@@ -209,6 +225,15 @@ def parse_current(section: str) -> dict:
         raise Refused(f"the current release section ({v}) was edited by hand; "
                       "move it to Previous release by hand, then re-run")
     return r
+
+
+def _without_scan(section: str) -> str:
+    """The section minus the scan row and the report links: what is fixed before a scan."""
+    lines = [l for l in section.rstrip("\n").split("\n")
+             if not l.startswith("| **Multi-engine static scan**")
+             and not l.startswith("**Independent verification (VirusTotal")
+             and not l.startswith("- [MSI installer report") and not l.startswith("- [NSIS installer report")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).rstrip("\n")
 
 
 def version_key(v: str) -> tuple:
@@ -227,6 +252,11 @@ def update_validation(text: str, r: dict) -> str:
     if version_key(r["version"]) < version_key(on_page):
         raise Refused(f"{r['version']} is older than the current release on the page ({on_page})")
     if r["version"] == on_page:  # re-render the same release, keep its predecessor
+        # Only over what this script renders, or that with the scan result still pending:
+        # never over hand-written content or different hashes.
+        if _without_scan(current) != _without_scan(current_section(r)):
+            raise Refused(f"the current release section ({on_page}) differs from the record "
+                          "(hand edits or different hashes); update it by hand")
         return head + current_section(r) + "\n" + previous
     demoted = parse_current(current.rstrip("\n") + "\n")
     return head + current_section(r) + "\n" + previous_section(demoted)
@@ -240,25 +270,34 @@ def update_cover(text: str, version: str, updated: str) -> str:
 
 
 def update_all(root: Path, record: dict, updated: str) -> list:
-    """Compute every change first; write only if all of them succeed. Returns changed paths."""
+    """Compute every change first, then write. Returns the changed paths."""
     r = load_record(record)
     changes = {}
     path = root / VALIDATION
     changes[path] = update_validation(path.read_text(encoding="utf-8"), r)
-    path = root / SITE_REVIEW
-    changes[path] = update_cover(path.read_text(encoding="utf-8"), r["version"], updated)
     for page in sorted(root.rglob("*.mdx")):
         if {"node_modules", "scripts"} & set(page.relative_to(root).parts):
             continue
         text = changes.get(page) or page.read_text(encoding="utf-8")
         if CURRENT_NOTE_RE.search(text):
             changes[page] = CURRENT_NOTE_RE.sub(lambda m: m.group(1) + r["version"], text)
-    changed = []
+    changes = {p: t for p, t in changes.items() if p.read_text(encoding="utf-8") != t}
+    # The cover's "Updated" date moves only when the version or another page changes,
+    # so re-running for an unchanged release is a no-op.
+    path = root / SITE_REVIEW
+    text = path.read_text(encoding="utf-8")
+    if changes or not re.search(rf"^Covers AitriumOS {re.escape(r['version'])} · ", text, re.M):
+        new = update_cover(text, r["version"], updated)
+        if new != text:
+            changes[path] = new
+    staged = []
     for page, text in changes.items():
-        if page.read_text(encoding="utf-8") != text:
-            page.write_text(text, encoding="utf-8")
-            changed.append(str(page.relative_to(root)))
-    return changed
+        tmp = page.with_name(page.name + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        staged.append((tmp, page))
+    for tmp, page in staged:
+        tmp.replace(page)
+    return sorted(str(p.relative_to(root)) for p in changes)
 
 
 def main(argv=None) -> int:

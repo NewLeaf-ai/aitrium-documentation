@@ -11,13 +11,20 @@
       "size": 27443200,
       "authenticode": {
         "status": "Valid",
+        "signer": "Spencer Johnson",
         "signer_issuer": "Microsoft ID Verified CS AOC CA 04",
         "timestamper_issuer": "Microsoft Public RSA Timestamping CA 2020",
-        "timestamped": true
+        "timestamped": true,
+        "rfc3161": true
       },
       "virustotal": {
-        "malicious": 0, "suspicious": 0, "undetected": 62, "harmless": 0,
-        "type_unsupported": 0, "timeout": 0, "failure": 0,
+        "malicious": 0,
+        "suspicious": 0,
+        "undetected": 62,
+        "harmless": 0,
+        "type_unsupported": 0,
+        "timeout": 0,
+        "failure": 0,
         "engines_total": 62,
         "analysis_date": "2026-12-18T12:00:00Z",
         "report_url": "https://www.virustotal.com/gui/file/ae46a33b2266384efcb397dc1ac35e492881ff27d6b4fdb16ffca1027b122d12",
@@ -32,13 +39,20 @@
       "size": 19672248,
       "authenticode": {
         "status": "Valid",
+        "signer": "Spencer Johnson",
         "signer_issuer": "Microsoft ID Verified CS AOC CA 04",
         "timestamper_issuer": "Microsoft Public RSA Timestamping CA 2020",
-        "timestamped": true
+        "timestamped": true,
+        "rfc3161": true
       },
       "virustotal": {
-        "malicious": 0, "suspicious": 0, "undetected": 65, "harmless": 0,
-        "type_unsupported": 0, "timeout": 0, "failure": 0,
+        "malicious": 0,
+        "suspicious": 0,
+        "undetected": 65,
+        "harmless": 0,
+        "type_unsupported": 0,
+        "timeout": 0,
+        "failure": 0,
         "engines_total": 65,
         "analysis_date": "2026-12-18T12:00:00Z",
         "report_url": "https://www.virustotal.com/gui/file/0639885d34855e28219cf96d9555e526131b69682df40b4936f026cb16555578",
