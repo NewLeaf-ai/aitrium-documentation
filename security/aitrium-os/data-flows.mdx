@@ -77,13 +77,20 @@ Permit outbound **HTTPS (TCP 443)** from the AitriumOS workstation to the follow
 |---|---|---|
 | `api.aitriumos.com` | Aitrium API: trials, policies, submission records | **Submissions blocked.** Users can sign in, but trials and patient data do not load. |
 | `identitytoolkit.googleapis.com`, `securetoken.googleapis.com` | Sign-in and session renewal (Google Firebase Authentication) | **Sign-in blocked.** |
-| `newleaf-auth-service-336813653216.us-central1.run.app` | Aitrium sign-in service: checks whether an email domain uses single sign-on, and runs the Microsoft sign-in | Email and password sign-in still works. **Microsoft single sign-on is unavailable.** |
-| `login.microsoftonline.com` | Microsoft sign-in page. Only for organizations that use Microsoft single sign-on. | **Microsoft single sign-on is unavailable.** |
 | `rt-plan-standardizer-api-336813653216.us-central1.run.app` | [Structure standardization](#structure-standardization) | **Submissions with RT structures stop at the structure-matching step.** Sign-in and trial loading are unaffected, so a site that allows only the API notices only once a submission is under way. |
 | `audit-logging-microservice-336813653216.us-central1.run.app` | Audit trail of user and application actions | Submissions are unaffected. AitriumOS keeps audit events in a queue on the workstation and sends them once the host is reachable, so they reach the central audit log late. AitriumOS keeps undelivered events on the workstation for up to 14 days, within a limit of 25,000 events or 25 MB; events still queued beyond those limits are not kept, oldest lower-priority events first. |
 | `storage.googleapis.com` | Application updates | App updates are unavailable. Submissions are unaffected. |
 
-A rule for `*.googleapis.com` covers the three Google entries. It does not cover the three `run.app` hosts, which must each be allowed explicitly.
+A rule for `*.googleapis.com` covers the three Google entries. It does not cover the two `run.app` hosts, which must each be allowed explicitly.
+
+**Only for Microsoft single sign-on.** If Microsoft single sign-on is set up for the site's organization (arranged with Aitrium), also allow:
+
+| Destination | Purpose |
+|---|---|
+| `newleaf-auth-service-336813653216.us-central1.run.app` | Aitrium sign-in service: finds the organization's single sign-on setup and runs the Microsoft sign-in |
+| `login.microsoftonline.com` | Microsoft sign-in page |
+
+Without these, email and password sign-in works as usual.
 
 <Note>
   The most important address to allow is `api.aitriumos.com`. If it is blocked, users can sign in but trials and patient data do not load, and no data can be submitted. AitriumOS shows **Can't reach Aitrium** in this state and points the user to this guide. `storage.googleapis.com` only affects app updates and never blocks a submission.

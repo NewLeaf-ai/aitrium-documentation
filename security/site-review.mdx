@@ -31,7 +31,7 @@ Details: [Deployment & updates](/security/aitrium-os/deployment) · [Architectur
 | **Pseudonymized dataset metadata and quality results**: studies, series, modalities, and file counts with de-identified identifiers, the trial's patient code, and quality facts such as dose-volume histograms | Aitrium | Lets the trial organization confirm a submission is complete and run automated quality checks. |
 | **Structure names**, as entered in the plan and before the dataset is de-identified (for example `Rectum` or `PTV_6000`), with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context (for protocol trials, including the trial's patient code) | Aitrium's structure standardization service. For names that are not exact matches, it passes Google Gemini (Vertex AI) those names with their attributes, names already matched in the same structure set as context, and the trial's structure list and regimen. When more than one study could fill a trial requirement, the service may also pass Gemini counts and sample structure names per candidate study, under random tokens, to rank them. Gemini does not receive the hashed identifiers or the patient code. | Matching the site's structure names to the trial's nomenclature. The request has no images and no patient name, hospital patient ID, or date of birth fields. |
 | **Sign-in**: email and password | Google Firebase Authentication | Signing in. |
-| **Sign-in with Microsoft single sign-on** (only if the site's organization uses it) | Aitrium's sign-in service and Microsoft (`login.microsoftonline.com`) | Signing in through the organization's own Microsoft account. |
+| **Sign-in with Microsoft single sign-on** (only if set up for the site's organization) | Aitrium's sign-in service and Microsoft (`login.microsoftonline.com`) | Signing in through the organization's own Microsoft account. |
 | **Audit events**: user, action, resource, and time | Aitrium's audit logging service | The audit trail. If the service is unreachable, events wait on the workstation (up to 14 days, 25,000 events or 25 MB) and reach the central log late. |
 | **Connectivity reports**: whether each Aitrium service is reachable, and whether a proxy is used | Aitrium | Support and network diagnostics. |
 
@@ -45,11 +45,11 @@ Allow outbound **HTTPS (TCP 443)** from the workstation to:
 |---|---|
 | `api.aitriumos.com` | Trials, policies, and submission records |
 | `identitytoolkit.googleapis.com`, `securetoken.googleapis.com` | Sign-in |
-| `newleaf-auth-service-336813653216.us-central1.run.app` | Sign-in: single sign-on lookup |
-| `login.microsoftonline.com` | Only for organizations that use Microsoft single sign-on |
 | `rt-plan-standardizer-api-336813653216.us-central1.run.app` | Structure standardization |
 | `audit-logging-microservice-336813653216.us-central1.run.app` | Audit trail |
 | `storage.googleapis.com` | Application updates |
+
+Only if Microsoft single sign-on is set up for the site's organization (arranged with Aitrium): also allow `newleaf-auth-service-336813653216.us-central1.run.app` and `login.microsoftonline.com`. Without them, email and password sign-in works as usual.
 
 A rule for `*.googleapis.com` covers the Google entries but not the `run.app` hosts. Also allow outbound TCP from the workstation to the trial organization's SFTP server, on the host and port the trial organization gives (typically TCP 22). This connection cannot use a web proxy. A corporate HTTP proxy, including PAC, WPAD, and authenticating proxies, is supported for the HTTPS destinations.
 

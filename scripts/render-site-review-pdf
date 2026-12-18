@@ -24,6 +24,7 @@ import base64
 import html
 import os
 import re
+from html.parser import HTMLParser
 import shutil
 import subprocess
 import sys
@@ -255,6 +256,52 @@ code { font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 7.9
 """
 
 
+class _ResourceScan(HTMLParser):
+    """Collects every resource reference: src/href on any tag except <a>, plus CSS url()."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.refs: list[str] = []
+        self.css: list[str] = []
+        self._in_style = False
+
+    def handle_starttag(self, tag, attrs):
+        self._scan(tag, attrs)
+        self._in_style = tag == "style"
+
+    def handle_startendtag(self, tag, attrs):
+        self._scan(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "style":
+            self._in_style = False
+
+    def handle_data(self, data):
+        if self._in_style:
+            self.css.append(data)
+
+    def _scan(self, tag, attrs):
+        for name, value in attrs:
+            name = name.lower()
+            if name == "style" and value:
+                self.css.append(value)
+            elif tag != "a" and name in ("src", "href", "xlink:href", "srcset", "poster", "data"):
+                self.refs.append((value or "").strip())
+
+
+def external_resources(document: str) -> list[str]:
+    """Self-contained check: only data: URIs and #fragments may be loaded; no @import."""
+    scan = _ResourceScan()
+    scan.feed(document)
+    scan.close()
+    css = "\n".join(scan.css)
+    refs = scan.refs + re.findall(r"""url\(\s*["']?([^"')\s]*)""", css, flags=re.IGNORECASE)
+    bad = [r for r in refs if not r.lower().startswith(("data:", "#"))]
+    if re.search(r"@import", css, flags=re.IGNORECASE):
+        bad.append("@import")
+    return bad
+
+
 def data_uri(path: Path, mime: str) -> str:
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
@@ -345,15 +392,7 @@ def main() -> None:
         document = build_html(title, body, sections, args.site, args.trial, version, date)
         # Self-contained: embedded data: URIs only; never a file, http(s), or @import reference.
         # (Plain <a href> links are not loaded while rendering; they stay as PDF links.)
-        refs = []
-        for tag in re.finditer(r"<([a-zA-Z][\w:-]*)\b([^>]*)>", document):
-            if tag.group(1).lower() == "a":
-                continue
-            refs += re.findall(r"""\b(?:xlink:)?(?:src|href)\s*=\s*["']?([^"'\s>]*)""",
-                               tag.group(2), flags=re.IGNORECASE)
-        refs += re.findall(r"""url\(\s*["']?([^"')\s]*)""", document, flags=re.IGNORECASE)
-        external = [r for r in refs if not r.startswith(("data:", "#"))]
-        if external or re.search(r"@import", document, flags=re.IGNORECASE):
+        if external_resources(document):
             sys.exit("The rendered page references an external resource; it must be self-contained.")
         src.write_text(document, encoding="utf-8")
         cmd = [
