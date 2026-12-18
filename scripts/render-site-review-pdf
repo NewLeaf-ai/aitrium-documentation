@@ -346,8 +346,8 @@ def main() -> None:
         # Self-contained: embedded data: URIs only; never a file, http(s), or @import reference.
         # (Plain <a href> links are not loaded while rendering; they stay as PDF links.)
         refs = re.findall(
-            r"""(?:\bsrc=|url\(|<(?:image|use|link|script|iframe|object|embed|feImage)\b[^>]*?\bhref=)"""
-            r"""\s*["']?([^"')\s>]*)""", document)
+            r"""(?:\bsrc\s*=|url\(|<(?:image|use|link|script|iframe|object|embed|feImage)\b[^>]*?\b(?:xlink:)?href\s*=)"""
+            r"""\s*["']?([^"')\s>]*)""", document, flags=re.IGNORECASE)
         external = [r for r in refs if not r.startswith(("data:", "#"))]
         if external or "@import" in document:
             sys.exit("The rendered page references an external resource; it must be self-contained.")
