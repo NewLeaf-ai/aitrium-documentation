@@ -42,7 +42,7 @@ The terms of the processing, including any data processing agreement and transfe
 | Professional user data | Name, professional email, role, organization, and sites of site and trial-organization staff. |
 | Pseudonymized dataset metadata | Submission records: dataset structure (studies, series, modalities, file counts) with de-identified identifiers, the trial's patient code, and the transfer outcome. |
 | Quality results | Quality facts derived from the de-identified dataset, such as plan parameters, structure names and volumes, and dose-volume histograms, and the quality results computed from them. |
-| Structure standardization requests | Structure names as entered in the plan (sent before the dataset is de-identified), with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context (for protocol trials, including the trial's patient code). See [Structure standardization](/security/aitrium-os/data-flows#structure-standardization). |
+| Structure standardization requests | Structure names as entered in the plan: the anatomy and treatment-target labels on the structure set, such as `Rectum` or `PTV_6000` (sent before the dataset is de-identified), with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context (for protocol trials, including the trial's patient code). See [Structure standardization](/security/aitrium-os/data-flows#structure-standardization). |
 | Audit records | User, action, resource, and time, sent by the application, and the IP address and user agent recorded by the audit service. |
 
 Dataset metadata and quality results are keyed to the trial's patient code, not to the patient's identity.
@@ -68,7 +68,7 @@ Microsoft Entra ID is used only by organizations that choose Microsoft single si
 
 ## Security measures
 
-- **Local processing.** Patient imaging is processed only on the site's workstation. The dataset is de-identified, following the trial's policy, before it is sent to the trial organization. Structure names are sent for standardization before that step; see [Structure standardization](/security/aitrium-os/data-flows#structure-standardization).
+- **Local processing.** Patient imaging is processed only on the site's workstation. The dataset is de-identified, following the trial's policy, before it is sent to the trial organization. Structure names (anatomy and treatment-target labels such as `Rectum` or `PTV_6000`) are sent for standardization before that step; see [Structure standardization](/security/aitrium-os/data-flows#structure-standardization).
 - **Encryption in transit.** Traffic to Aitrium uses HTTPS (TLS). The dataset goes to the trial organization's server over SFTP (SSH).
 - **Encryption at rest.** Data in Google Cloud is encrypted at rest. Transfer credentials are additionally encrypted with Google Cloud KMS and are never stored on the workstation. See [Transfer credentials](/security/aitrium-os/data-flows#transfer-credentials).
 - **Access control.** Individual accounts, organization roles, trial-level permissions, and server-side authorization on every request. See [Access management](/security/aitrium-os/access-management).
