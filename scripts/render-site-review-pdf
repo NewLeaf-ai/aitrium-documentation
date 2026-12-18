@@ -1,0 +1,477 @@
+#!/usr/bin/env python3
+"""Render security/site-review.mdx to a designed PDF with local headless Chrome.
+
+Usage:
+  scripts/render-site-review-pdf                       # generic participating-site PDF
+  scripts/render-site-review-pdf --site "Site name" --trial "Trial" --out /path/file.pdf
+
+Only the Python standard library and an installed Google Chrome / Chromium are used.
+The converter handles the Markdown subset the page uses: headings, paragraphs, bullet
+lists, pipe tables, bold, inline code, and links. MDX imports and components are skipped.
+
+Rendering is offline. The Aitrium logo (logo/light.svg) and the Inter typeface
+(scripts/assets/fonts/Inter-*.woff2, SIL Open Font License 1.1, see OFL.txt there)
+are embedded as data: URIs; the page may not reference any other resource.
+The Inter files are static 400/500/600 instances (opsz 14) of Inter 4.0 "InterVariable",
+subset to Latin, Latin-1, Latin Extended-A and general punctuation with fontTools, so the
+PDF embeds TrueType outlines rather than Type 3 glyphs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import html
+import os
+import re
+from html.parser import HTMLParser
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+PAGE = REPO / "security" / "site-review.mdx"
+DEFAULT_OUT = REPO / "public" / "downloads" / "aitrium-site-it-privacy-review.pdf"
+DOCS_BASE = "https://docs.aitriumos.com"
+PAGE_URL = DOCS_BASE + "/security/site-review"
+VENDOR = "NewLeaf.ai, Inc. DBA Aitrium"
+SUPPORT = "support@aitriumos.com"
+LOGO = REPO / "logo" / "light.svg"
+FONTS = REPO / "scripts" / "assets" / "fonts"
+FONT_WEIGHTS = {400: "Inter-Regular.woff2", 500: "Inter-Medium.woff2", 600: "Inter-SemiBold.woff2"}
+# The logo artwork sits in the middle of a square canvas; crop to the mark itself.
+LOGO_VIEWBOX = "100 68 210 216"
+
+CHROME_CANDIDATES = [
+    os.environ.get("CHROME_PATH", ""),
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+]
+
+
+def find_chrome() -> str:
+    for candidate in CHROME_CANDIDATES:
+        if not candidate:
+            continue
+        if os.path.isabs(candidate) and os.path.exists(candidate):
+            return candidate
+        found = shutil.which(candidate)
+        if found:
+            return found
+    sys.exit(
+        "Chrome not found. Install Google Chrome or set CHROME_PATH, then run:\n"
+        "  CHROME_PATH=/path/to/chrome scripts/render-site-review-pdf"
+    )
+
+
+def inline(text: str) -> str:
+    """Escape text and apply bold, inline code, and links."""
+    parts = re.split(r"(`[^`]+`)", text)
+    out = []
+    for part in parts:
+        if part.startswith("`") and part.endswith("`") and len(part) > 1:
+            out.append(f"<code>{html.escape(part[1:-1])}</code>")
+            continue
+        s = html.escape(part, quote=False)
+        s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
+
+        def link(m: re.Match) -> str:
+            label, href = m.group(1), m.group(2)
+            if href.startswith("/"):
+                href = DOCS_BASE + href
+            elif href.startswith("#"):
+                href = PAGE_URL + href
+            return f'<a href="{html.escape(href)}">{label}</a>'
+
+        s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, s)
+        out.append(s)
+    return "".join(out)
+
+
+def slugify(text: str, seen: set[str]) -> str:
+    plain = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    base = re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-") or "section"
+    slug, n = base, 2
+    while slug in seen:
+        slug, n = f"{base}-{n}", n + 1
+    seen.add(slug)
+    return slug
+
+
+def parse_page(text: str) -> tuple[str, str, str, list[tuple[str, str]]]:
+    """Return (title, meta line, body HTML, [(id, H2 HTML)] for the contents list)."""
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    front = m.group(1) if m else ""
+    body = text[m.end():] if m else text
+    title = re.search(r'^title:\s*"(.*)"', front, re.M).group(1)
+
+    lines = body.split("\n")
+    out: list[str] = []
+    meta = ""
+    i = 0
+    para: list[str] = []
+    seen: set[str] = set()
+    sections: list[tuple[str, str]] = []
+
+    def flush_para() -> None:
+        if para:
+            out.append(f"<p>{inline(' '.join(para))}</p>")
+            para.clear()
+
+    while i < len(lines):
+        line = lines[i].rstrip()
+        stripped = line.strip()
+        if stripped.startswith("import ") or stripped.startswith("<"):
+            flush_para()
+            i += 1
+            continue
+        if stripped.startswith("Covers ") and "Download as PDF" in stripped:
+            flush_para()
+            meta = stripped.split("·")[0].strip() + " · " + stripped.split("·")[1].strip()
+            i += 1
+            continue
+        if not stripped:
+            flush_para()
+            i += 1
+            continue
+        if stripped.startswith("## "):
+            flush_para()
+            hid = slugify(stripped[3:], seen)
+            sections.append((hid, inline(stripped[3:])))
+            out.append(f'<h2 id="{hid}">{inline(stripped[3:])}</h2>')
+            i += 1
+            continue
+        if stripped.startswith("### "):
+            flush_para()
+            out.append(f'<h3 id="{slugify(stripped[4:], seen)}">{inline(stripped[4:])}</h3>')
+            i += 1
+            continue
+        if stripped.startswith("- "):
+            flush_para()
+            items = []
+            while i < len(lines) and lines[i].strip().startswith("- "):
+                items.append(f"<li>{inline(lines[i].strip()[2:])}</li>")
+                i += 1
+            out.append("<ul>" + "".join(items) + "</ul>")
+            continue
+        if stripped.startswith("|"):
+            flush_para()
+            rows = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                rows.append(lines[i].strip())
+                i += 1
+            cells = [[c.strip() for c in r.strip("|").split("|")] for r in rows]
+            head, data = cells[0], [r for r in cells[1:] if not set("".join(r)) <= set("-: ")]
+            t = ["<table><thead><tr>"]
+            t += [f"<th>{inline(c)}</th>" for c in head]
+            t.append("</tr></thead><tbody>")
+            for r in data:
+                t.append("<tr>" + "".join(f"<td>{inline(c)}</td>" for c in r) + "</tr>")
+            t.append("</tbody></table>")
+            out.append("".join(t))
+            continue
+        para.append(stripped)
+        i += 1
+    flush_para()
+    # Links back to a section of this page jump within the PDF.
+    html_out = re.sub(r'href="' + re.escape(PAGE_URL) + r'#([^"]+)"',
+                      lambda m: f'href="#{m.group(1)}"' if m.group(1) in seen else m.group(0),
+                      "\n".join(out))
+    return title, meta, html_out, sections
+
+
+ACCENT = "#0052CC"  # Aitrium blue, as on docs.aitriumos.com; the only accent color.
+
+CSS = """
+__FONT_FACES__
+@page { size: A4; margin: 20mm 22mm 22mm 22mm;
+  @bottom-left { content: __FOOTER_LEFT__; font: 400 7.5pt "Inter", sans-serif; color: #6b7280;
+                 vertical-align: middle; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages);
+                  font: 400 7.5pt "Inter", sans-serif; color: #6b7280; vertical-align: middle; }
+}
+@page :first { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: "Inter", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+       font-feature-settings: "cv11", "ss01"; color: #111827; font-size: 9.5pt; line-height: 1.55;
+       margin: 0; }
+a { color: __ACCENT__; text-decoration: none; }
+
+/* Cover: white, calm, one accent rule. */
+.cover { height: 297mm; padding: 22mm 24mm 22mm; display: flex; flex-direction: column;
+         break-after: page; }
+.lockup { display: flex; align-items: center; gap: 3mm; }
+.lockup svg { width: 11mm; height: 11mm; display: block; }
+.lockup span { font-size: 15pt; font-weight: 500; letter-spacing: -.01em; color: #111827; }
+.cover .rule { width: 14mm; height: .7mm; background: __ACCENT__; margin: 62mm 0 7mm; }
+.cover h1 { font-size: 30pt; line-height: 1.15; font-weight: 500; letter-spacing: -.02em;
+            margin: 0 0 5mm; color: #111827; }
+.cover .for { font-size: 12pt; color: #4b5563; margin: 0 0 10mm; max-width: 135mm; }
+.cover .meta { font-size: 10.5pt; color: #374151; }
+.cover dl { margin: 10mm 0 0; display: grid; grid-template-columns: 22mm 1fr; row-gap: 2.5mm;
+            font-size: 10.5pt; }
+.cover dt { color: #6b7280; }
+.cover dd { margin: 0; color: #111827; font-weight: 500; }
+.cover .foot { margin-top: auto; padding-top: 5mm; border-top: .25mm solid #e5e7eb;
+               font-size: 8.5pt; color: #4b5563; line-height: 1.7; }
+.cover .foot strong { color: #111827; font-weight: 500; }
+
+/* Contents: H2 sections only, internal links. */
+.toc { break-after: page; }
+.toc h2 { margin-top: 0; }
+.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+.toc li { counter-increment: s; border-bottom: .25mm solid #e5e7eb; }
+.toc li:first-child { border-top: .25mm solid #e5e7eb; }
+.toc a { display: flex; gap: 5mm; padding: 2.8mm 0; color: #111827; font-size: 10.5pt; }
+.toc a::before { content: counter(s, decimal-leading-zero); color: #9ca3af; width: 7mm;
+                 font-variant-numeric: tabular-nums; }
+.toc .note { margin-top: 6mm; font-size: 8.5pt; color: #6b7280; }
+
+/* Body */
+h2 { font-size: 15pt; font-weight: 500; letter-spacing: -.01em; color: #111827;
+     margin: 11mm 0 3.5mm; break-after: avoid; }
+main > h2:first-child { margin-top: 0; }
+h3 { font-size: 11pt; font-weight: 500; color: #111827; margin: 6mm 0 2mm; break-after: avoid; }
+p { margin: 0 0 3mm; color: #1f2937; }
+ul { margin: 0 0 3.5mm; padding-left: 4.5mm; }
+li { margin-bottom: 1.4mm; }
+li::marker { color: #9ca3af; }
+strong { font-weight: 600; color: #111827; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 5mm; font-size: 8.6pt; line-height: 1.5; }
+tr { break-inside: avoid; }
+thead { display: table-header-group; }
+th { text-align: left; background: #f9fafb; color: #374151; font-weight: 500;
+     border-top: .25mm solid #e5e7eb; }
+th, td { padding: 2mm 2.6mm; border-bottom: .25mm solid #e5e7eb; vertical-align: top; }
+code { font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 7.9pt; color: #111827;
+       background: #f9fafb; border: .2mm solid #e5e7eb; padding: 0 .8mm; border-radius: .8mm;
+       overflow-wrap: anywhere; }
+"""
+
+
+class _ResourceScan(HTMLParser):
+    """Collects every attribute value (except <a href> and xmlns declarations) and all CSS text."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.values: list[str] = []
+        self.targets: list[str] = []
+        self.css: list[str] = []
+        self._in_style = False
+
+    def handle_starttag(self, tag, attrs):
+        self._scan(tag, attrs)
+        self._in_style = tag == "style"
+
+    def handle_startendtag(self, tag, attrs):
+        self._scan(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "style":
+            self._in_style = False
+
+    def handle_data(self, data):
+        if self._in_style:
+            self.css.append(data)
+
+    def _scan(self, tag, attrs):
+        for name, value in attrs:
+            name = name.lower()
+            if (tag == "a" and name == "href") or name == "xmlns" or name.startswith("xmlns:"):
+                continue
+            value = value or ""
+            if name == "style":
+                self.css.append(value)
+            elif name == "srcset":
+                self.targets += _srcset_urls(value)
+            elif name in _RESOURCE_ATTRS:
+                self.targets.append(value.strip())
+            else:
+                self.values.append(value)
+
+
+# Attributes whose value the renderer loads. Their targets must be data: URIs or #fragments.
+_RESOURCE_ATTRS = {"src", "href", "xlink:href", "poster", "data", "background", "lowsrc"}
+# A URL scheme other than data: (at the start of a value or after whitespace/comma/paren/quote),
+# or a protocol-relative //host reference. Applied to every other attribute value and CSS string.
+_EXTERNAL = re.compile(
+    r"(?:^|[\s,(\"'])(?!data:)[a-z][a-z0-9+.-]*:(?![\s;])|(?:^|[\s,(\"'])//[^/\s]", re.IGNORECASE)
+_URL_ARG = re.compile(r"""url\(\s*(["']?)(.*?)\1\s*\)""", re.IGNORECASE | re.DOTALL)
+_IMAGE_SET = re.compile(r"image-set\s*\(", re.IGNORECASE)
+_CSS_STRING = re.compile(r""""([^"]*)"|'([^']*)'""")
+
+
+def _srcset_urls(value: str) -> list[str]:
+    """Image URLs in a srcset (HTML spec: a URL is a run of non-whitespace; commas inside it, as in data: URIs, belong to it)."""
+    urls, pos = [], 0
+    while pos < len(value):
+        m = re.compile(r"[\s,]*(\S+)").match(value, pos)
+        if not m or not m.group(1):
+            break
+        url, pos = m.group(1), m.end()
+        if url.endswith(","):
+            urls.append(url.rstrip(","))
+            continue
+        urls.append(url)
+        depth = 0  # skip the descriptor up to the next top-level comma
+        while pos < len(value) and not (value[pos] == "," and depth == 0):
+            depth += {"(": 1, ")": -1}.get(value[pos], 0)
+            pos += 1
+        pos += 1
+    return [u for u in urls if u]
+
+
+def _is_inline(target: str) -> bool:
+    return target.lower().startswith(("data:", "#"))
+
+
+def external_resources(document: str) -> list[str]:
+    """Self-contained check (deny by default): nothing the renderer could load may point outside the document.
+
+    Resource targets (src, non-link href, each srcset candidate, every url() argument,
+    in CSS and in any attribute) must be data: URIs or #fragments; relative and absolute paths are
+    rejected because Chrome renders from a file: URL. Every other attribute value and CSS string may
+    not carry a URL scheme other than data:. <a href> links and xmlns declarations are exempt; @import
+    and image-set() are never allowed.
+    """
+    scan = _ResourceScan()
+    scan.feed(document)
+    scan.close()
+    css = "\n".join(scan.css)
+    targets = list(scan.targets)
+    for text in scan.values + [css]:
+        targets += [m.group(2).strip() for m in _URL_ARG.finditer(text)]
+    bad = [t for t in targets if not _is_inline(t)]
+    strings = scan.values + [a or b for a, b in _CSS_STRING.findall(css)]
+    bad += [v for v in strings if _EXTERNAL.search(_strip_data_uris(v))]
+    if re.search(r"@import", css, flags=re.IGNORECASE):
+        bad.append("@import")
+    # image-set() can name plain-string candidates; the page never needs it, so it is not allowed.
+    if any(_IMAGE_SET.search(t) for t in scan.values + [css]):
+        bad.append("image-set()")
+    return bad
+
+
+def _strip_data_uris(text: str) -> str:
+    """Drop data: URI payloads so base64 content is not mistaken for a scheme."""
+    return re.sub(r"data:[^\s\"')]*", "", text, flags=re.IGNORECASE)
+
+def data_uri(path: Path, mime: str) -> str:
+    return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def logo_svg(width: str = "", height: str = "") -> str:
+    """The Aitrium mark from logo/light.svg, cropped to the artwork."""
+    svg = LOGO.read_text(encoding="utf-8")
+    svg = re.sub(r'viewBox="[^"]*"', f'viewBox="{LOGO_VIEWBOX}"', svg, count=1)
+    svg = re.sub(r'(<svg\b[^>]*?)\s(width|height)="[^"]*"', r"\1", svg, count=1)
+    svg = re.sub(r'(<svg\b[^>]*?)\s(width|height)="[^"]*"', r"\1", svg, count=1)
+    if width:
+        svg = svg.replace("<svg ", f'<svg width="{width}" height="{height}" ', 1)
+    return svg
+
+
+def css_string(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def build_html(title: str, body: str, sections: list[tuple[str, str]], site: str, trial: str,
+               version: str, date: str) -> str:
+    rows = []
+    if site:
+        rows.append(f"<dt>Site</dt><dd>{html.escape(site)}</dd>")
+    if trial:
+        rows.append(f"<dt>Trial</dt><dd>{html.escape(trial)}</dd>")
+    details = f"<dl>{''.join(rows)}</dl>" if rows else ""
+    audience = "For a participating site's IT, security, and data protection reviewers"
+    footer_mark = data_uri_text(logo_svg("9", "9"), "image/svg+xml")
+    footer_left = f'url({footer_mark}) {css_string("   " + title + " · " + version)}'
+    faces = "\n".join(
+        f'@font-face {{ font-family: "Inter"; font-style: normal; font-weight: {w}; '
+        f'src: url({data_uri(FONTS / name, "font/woff2")}) format("woff2"); }}'
+        for w, name in FONT_WEIGHTS.items())
+    css = (CSS.replace("__FONT_FACES__", faces)
+              .replace("__FOOTER_LEFT__", footer_left)
+              .replace("__ACCENT__", ACCENT))
+    toc = "".join(f'<li><a href="#{hid}">{label}</a></li>' for hid, label in sections)
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>{html.escape(title)}</title><style>{css}</style></head><body>
+<section class="cover">
+  <div class="lockup">{logo_svg()}<span>Aitrium</span></div>
+  <div class="rule"></div>
+  <h1>{html.escape(title)}</h1>
+  <div class="for">{audience}</div>
+  <div class="meta">{html.escape(version)} · {html.escape(date)}</div>
+  {details}
+  <div class="foot"><strong>{html.escape(VENDOR)}</strong> · {SUPPORT}<br>
+  Current version online: <a href="{PAGE_URL}">{PAGE_URL.split("//", 1)[1]}</a></div>
+</section>
+<section class="toc">
+  <h2>Contents</h2>
+  <ol>{toc}</ol>
+</section>
+<main>{body}</main>
+</body></html>"""
+
+
+def data_uri_text(text: str, mime: str) -> str:
+    return f"data:{mime};base64," + base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--site", default="", help="Site name for the cover (optional)")
+    ap.add_argument("--trial", default="", help="Trial name for the cover (optional)")
+    ap.add_argument("--out", default="", help="Output PDF path (required with --site or --trial)")
+    args = ap.parse_args()
+
+    named = bool(args.site.strip() or args.trial.strip())
+    if named and not args.out:
+        sys.exit("A copy with --site or --trial needs an explicit --out path outside the repo's public/ folder.")
+    out = Path(args.out or DEFAULT_OUT).resolve()
+    public = (REPO / "public").resolve()
+    if named and (out == public or public in out.parents):
+        sys.exit("Refusing to write a site- or trial-specific copy under public/: it would be published.")
+
+    title, meta, body, sections = parse_page(PAGE.read_text(encoding="utf-8"))
+    m = re.match(r"Covers (.+?) · Updated (.+)", meta)
+    if not m:
+        sys.exit("The page needs a line 'Covers <version> · Updated <date> · [Download as PDF](...)'.")
+    version, date = m.group(1), m.group(2)
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    chrome = find_chrome()
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "site-review.html"
+        document = build_html(title, body, sections, args.site, args.trial, version, date)
+        # Self-contained: embedded data: URIs only; never a file, http(s), or @import reference.
+        # (Plain <a href> links are not loaded while rendering; they stay as PDF links.)
+        if external_resources(document):
+            sys.exit("The rendered page references an external resource; it must be self-contained.")
+        src.write_text(document, encoding="utf-8")
+        cmd = [
+            chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+            # Offline: the page is self-contained, so block every network request.
+            "--disable-background-networking", "--disable-component-update", "--disable-sync",
+            "--disable-default-apps", "--disable-extensions", "--disable-domain-reliability",
+            "--no-pings", "--metrics-recording-only", "--disable-features=OptimizationHints,MediaRouter",
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost", "--proxy-server=127.0.0.1:9",
+            "--proxy-bypass-list=<-loopback>",
+            f"--user-data-dir={Path(tmp) / 'profile'}", "--no-pdf-header-footer",
+            # PDF bookmarks from the H2/H3 headings (Chrome 123 and later).
+            "--generate-pdf-document-outline",
+            f"--print-to-pdf={out}", src.as_uri(),
+        ]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+    print(out)
+
+
+if __name__ == "__main__":
+    main()

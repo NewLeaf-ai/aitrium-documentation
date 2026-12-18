@@ -10,7 +10,7 @@ import { Audience } from '/snippets/audience.mdx';
 AitriumOS connects through your organization's HTTP proxy to reach its HTTPS services. It supports proxies with no authentication, Windows Integrated Authentication (NTLMv2/Negotiate), and Basic authentication.
 
 <Note>
-  **Version covered: AitriumOS 2.2.5 for Windows.** If you use an earlier version, update before following this guide.
+  **Applies to AitriumOS for Windows 2.2.5 and later, including the current release, 2.5.8.** If you use an earlier version, update before following this guide.
 </Note>
 
 Start with [Configure the proxy](#configure-the-proxy), then run the [Acceptance Test](#acceptance-test). For screenshots and sign-in help, see [What users will see](#what-users-will-see).
@@ -39,9 +39,9 @@ AitriumOS reads the proxy settings for the Windows user running the application.
 
 ### PAC or WPAD
 
-**From AitriumOS 2.2.5, automatic proxy configuration is honoured by background connections.** Earlier versions applied the PAC/WPAD policy only to the Windows sign-in component (WebView2) and sent every background connection direct, which could bypass the proxy without any visible error.
+**From AitriumOS 2.2.5, automatic proxy configuration is honored by background connections.** Earlier versions applied the PAC/WPAD policy only to the Windows sign-in component (WebView2) and sent every background connection direct, which could bypass the proxy without any visible error.
 
-AitriumOS now asks Windows itself — the same WinHTTP resolver the operating system uses — which proxy applies to each Aitrium destination. It reads `AutoConfigURL` and the **Automatically detect settings** policy for the Windows user running the application, evaluates your own PAC script, and honours a `DIRECT` result per destination.
+AitriumOS now asks Windows itself — the same WinHTTP resolver the operating system uses — which proxy applies to each Aitrium destination. It reads `AutoConfigURL` and the **Automatically detect settings** policy for the Windows user running the application, evaluates your own PAC script, and honors a `DIRECT` result per destination.
 
 1. Keep the Windows PAC/WPAD policy enabled. No proxy environment variable is required.
 2. Confirm the script returns an approved proxy (or a deliberate `DIRECT`) for every required Aitrium HTTPS destination. See the [destination allowlist](/security/aitrium-os/data-flows#firewall-allowlist).
@@ -84,7 +84,7 @@ Sign out of Windows and back in, or restart the workstation, so newly launched a
 
 - Permit the required HTTPS destinations through the proxy. See the [destination allowlist](/security/aitrium-os/data-flows#firewall-allowlist).
 - If your proxy performs TLS inspection, install your organization's inspection CA in the Windows certificate store according to your policy.
-- Permit trial-specific SFTP/FTP connections separately. See [SFTP transfers bypass the proxy](#sftp-transfers-bypass-the-proxy).
+- Permit trial-specific SFTP connections separately. See [SFTP transfers bypass the proxy](#sftp-transfers-bypass-the-proxy).
 
 Configuring a proxy does not enforce a workstation-wide ban on direct traffic. Keep your firewall policy in place and verify routing during the Acceptance Test.
 
@@ -94,7 +94,7 @@ Configuring a proxy does not enforce a workstation-wide ban on direct traffic. K
   **The proxy applies to AitriumOS's HTTPS traffic only.** The SFTP transfer of the prepared dataset to the trial's server always connects **directly** from the workstation, on the trial's configured port (usually TCP 22). It cannot be sent through an HTTP proxy, and a proxy or PAC setting has no effect on it.
 </Warning>
 
-On a network that blocks direct outbound traffic, add a firewall exception for the trial's SFTP host and port, and allow the AitriumOS program `NewLeaf.exe` rather than only the port. The host and port are listed in **Settings → Network → Upload destinations**, where **Check now** confirms the connection. See [transfer destinations](/security/aitrium-os/data-flows#transfer-to-the-investigator) and [Upload connection troubleshooting](/aitrium-os/connection-troubleshooting).
+On a network that blocks direct outbound traffic, add a firewall exception for the trial's SFTP host and port, and allow the AitriumOS program `NewLeaf.exe` rather than only the port. The host and port are listed in **Settings → Network → Upload destinations**, where **Check now** confirms the connection. See [transfer destinations](/security/aitrium-os/data-flows#transfer-to-the-trial-organization) and [Upload connection troubleshooting](/aitrium-os/connection-troubleshooting).
 
 ## Authentication and credential protection
 
@@ -215,7 +215,7 @@ Follow these steps on a managed Windows workstation using your organization's in
     Confirm that projects and integration status refresh and the application update check succeeds. In **Settings → Network → Upload destinations**, select **Check now** for each trial's SFTP server and confirm it shows **Reachable**; then confirm a test submission reaches its configured destination.
   </Step>
   <Step title="Verify network policy">
-    With your intended firewall restrictions active, confirm in proxy or firewall logs that Aitrium HTTPS traffic uses the approved proxy. If a temporary direct-HTTPS exception was granted, disable it for this test while retaining required SFTP/FTP access.
+    With your intended firewall restrictions active, confirm in proxy or firewall logs that Aitrium HTTPS traffic uses the approved proxy. If a temporary direct-HTTPS exception was granted, disable it for this test while retaining required SFTP access.
   </Step>
   <Step title="Test removal and recovery">
     If a separate credential was saved, select **Forget sign-in** and reconnect when prompted. Confirm that warnings clear and project and integration information refresh. Windows authentication or an existing proxy session may keep the connection working after the saved credential is removed.
