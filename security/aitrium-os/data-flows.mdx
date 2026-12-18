@@ -26,7 +26,7 @@ sequenceDiagram
     AC-->>SU: Trials and policies
     SU->>OS: Select a local patient dataset
     Note over OS: Read and check the dataset<br/>on the workstation
-    OS->>STD: Structure names as entered in the plan, with type, volume, dose<br/>(no images, no patient name, patient ID or birth date)
+    OS->>STD: Structure names as entered in the plan, with type, volume, dose<br/>(no image, patient name, patient ID or birth-date fields)
     STD-->>OS: Suggested matches to the trial's structure names
     Note over OS: De-identify by the trial's policy,<br/>re-validate, and extract quality facts
     OS->>DEST: De-identified dataset over SFTP (direct, not via Aitrium)
@@ -47,7 +47,7 @@ sequenceDiagram
 | **Structure standardization** | Structure names and attributes, and trial context. See [Structure standardization](#structure-standardization). |
 | **Submission records and quality facts** | Dataset structure (studies, series, modalities, file counts) with de-identified identifiers, the trial's patient code, the transfer outcome, and quality facts derived from the de-identified copy. See [Data residency](#data-residency-where-patient-data-lives). |
 | **Audit events** | User, action, resource, and time. The audit service also records the request's IP address and user agent. |
-| **Connectivity report** | Whether each Aitrium service is reachable, and how the workstation connects (direct or proxy). No IP addresses, file paths, URLs, proxy user names, or patient data. |
+| **Connectivity report** | Whether each Aitrium service is reachable, and how the workstation connects (direct or proxy). The report is limited to a fixed set of fields, with no IP address, file path, URL, or proxy user name fields. |
 | **Updates** (from Aitrium) | The signed update manifest and packages. |
 | **Dataset transfer** | The de-identified dataset, sent over SFTP (SSH) **directly** from the workstation to the trial organization's server. Never routed through Aitrium. |
 
@@ -61,9 +61,9 @@ Trials name structures in a fixed nomenclature. To match a site's structure name
 - its **type** and category, **volume**, **prescribed dose**, and **body part examined**, and for target structures, dose figures taken from the plan;
 - an internal number, and short one-way hashes of the plan and structure-set identifiers.
 
-The request also carries trial context: the trial, regimen, and protocol version identifiers, the regimen name and fractionation, and, for protocol trials, the trial's own patient code. It contains **no images, and no patient name, hospital patient ID, or date of birth**. Structure names are the names the planning team gave to anatomy and treatment targets.
+The request also carries trial context: the trial, regimen, and protocol version identifiers, the regimen name and fractionation, and, for protocol trials, the trial's own patient code. It has **no image data, and no patient name, hospital patient ID, or date-of-birth fields**. Structure names are the names the planning team gave to anatomy and treatment targets.
 
-When more than one study in a dataset could fill a trial requirement, AitriumOS can also ask the service to rank the candidates. That request carries counts and sample structure names for each candidate under random tokens, with no DICOM identifiers.
+When more than one study in a dataset could fill a trial requirement, AitriumOS can also ask the service to rank the candidates. That request carries counts and sample structure names for each candidate, labeled with random tokens instead of DICOM identifiers.
 
 **What the language model receives.** Names that match the trial's nomenclature exactly are matched directly. For the rest, the service asks **Google Gemini through Vertex AI**, under Aitrium's Google Cloud agreement. The model receives each structure's name, type, volume, prescribed dose, and body part, with the trial's structure list, names already matched in the same structure set, the regimen name, and fractionation. It does not receive the hashed identifiers or the trial's patient code. Rankings of candidate studies use the tokenized request described above.
 
@@ -83,7 +83,7 @@ Permit outbound **HTTPS (TCP 443)** from the AitriumOS workstation to the follow
 | `audit-logging-microservice-336813653216.us-central1.run.app` | Audit trail of user and application actions | Submissions are unaffected. AitriumOS keeps audit events in a queue on the workstation and sends them once the host is reachable, so they reach the central audit log late. The queue holds events for up to 14 days, within a limit of 25,000 events or 25 MB. |
 | `storage.googleapis.com` | Application updates | App updates are unavailable. Submissions are unaffected. |
 
-A rule for `*.googleapis.com` covers the three Google entries. It does not cover the `run.app` hosts, which must be allowed separately (or with `*.us-central1.run.app`).
+A rule for `*.googleapis.com` covers the three Google entries. It does not cover the three `run.app` hosts, which must each be allowed explicitly.
 
 <Note>
   The most important address to allow is `api.aitriumos.com`. If it is blocked, users can sign in but trials and patient data do not load, and no data can be submitted. AitriumOS shows **Can't reach Aitrium** in this state and points the user to this guide. `storage.googleapis.com` only affects app updates and never blocks a submission.
@@ -124,11 +124,12 @@ See [Upload connection troubleshooting](/aitrium-os/connection-troubleshooting) 
 - **Patient imaging (DICOM files, including pixel data) is processed only on the local workstation and is never uploaded to Aitrium.**
 - Patient files leave the workstation **only** in the de-identified dataset sent directly to the trial organization's server.
 - Working copies made during a submission are kept in a per-user folder on the workstation and deleted automatically.
-- Aitrium's cloud receives only information AitriumOS extracts or computes from the local dataset, never the images:
+- From the local dataset, Aitrium's cloud receives only information AitriumOS extracts or computes, never the images:
   - **Dataset structure and submission records.** The DICOM hierarchy (studies, series, modalities, file counts) with de-identified identifiers, the trial's patient code, and the transfer outcome. They let the trial organization confirm a submission is complete.
   - **Quality facts** for automated radiotherapy quality checks, taken from the de-identified copy: plan parameters, structure names and volumes, and dose-volume histograms with derived metrics.
   - **Structure standardization requests**, as described [above](#structure-standardization).
-  - **Platform configuration.** Trial definitions, policies, and destination settings.
+
+Separately from the dataset, Aitrium's cloud holds **platform configuration**: trial definitions, policies, and destination settings, which the trial organization sets up and AitriumOS downloads. It also receives sign-in, audit events, and connectivity reports, as listed in [What each connection carries](#what-each-connection-carries).
 
 In short: structure information and derived quality facts go to Aitrium; the imaging itself goes only to the trial organization's server.
 

@@ -42,7 +42,7 @@ The terms of the processing, including any data processing agreement and transfe
 | Professional user data | Name, professional email, role, organization, and sites of site and trial-organization staff. |
 | Pseudonymized dataset metadata | Submission records: dataset structure (studies, series, modalities, file counts) with de-identified identifiers, the trial's patient code, and the transfer outcome. |
 | Quality results | Quality facts derived from the de-identified dataset, such as plan parameters, structure names and volumes, and dose-volume histograms, and the quality results computed from them. |
-| Structure standardization requests | Structure names as entered in the plan, with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context including the trial's patient code. See [Structure standardization](/security/aitrium-os/data-flows#structure-standardization). |
+| Structure standardization requests | Structure names as entered in the plan, with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context (for protocol trials, including the trial's patient code). See [Structure standardization](/security/aitrium-os/data-flows#structure-standardization). |
 | Audit records | User, action, resource, and time, sent by the application, and the IP address and user agent recorded by the audit service. |
 
 Dataset metadata and quality results are keyed to the trial's patient code, not to the patient's identity.
@@ -59,7 +59,7 @@ Patient imaging is not hosted by Aitrium. The de-identified dataset goes directl
 |---|---|---|
 | Google LLC (Google Cloud) | Hosting of Aitrium's cloud services, database, key management, and application updates | All categories above |
 | Google LLC (Firebase Authentication) | User sign-in | Professional user data |
-| Google LLC (Vertex AI, Gemini) | Structure-name standardization: matching structure names that do not exactly match the trial's nomenclature | Structure names with type, volume, prescribed dose, and body part, and the trial's structure list and regimen. Not the hashed identifiers or the trial's patient code. See [What the language model receives](/security/aitrium-os/data-flows#structure-standardization). |
+| Google LLC (Vertex AI, Gemini) | Structure-name standardization: matching structure names that do not exactly match the trial's nomenclature | Those structure names with type, volume, prescribed dose, and body part; names already matched in the same structure set, as context; and the trial's structure list and regimen. Not the hashed identifiers or the trial's patient code. See [What the language model receives](/security/aitrium-os/data-flows#structure-standardization). |
 | Vercel Inc. | Hosting of the web portal, and page-view statistics for it | Portal sessions and page views |
 | Cloudflare, Inc. | DNS and network proxy for `app.aitriumos.com` and `docs.aitriumos.com` | Portal and documentation traffic in transit |
 | Resend, Inc. | Transactional email, such as invitations and notifications | Names, professional email addresses, and trial names |
@@ -72,7 +72,7 @@ Microsoft Entra ID is used only by organizations that choose Microsoft single si
 - **Encryption in transit.** Traffic to Aitrium uses HTTPS (TLS). The dataset goes to the trial organization's server over SFTP (SSH).
 - **Encryption at rest.** Data in Google Cloud is encrypted at rest. Transfer credentials are additionally encrypted with Google Cloud KMS and are never stored on the workstation. See [Transfer credentials](/security/aitrium-os/data-flows#transfer-credentials).
 - **Access control.** Individual accounts, organization roles, trial-level permissions, and server-side authorization on every request. See [Access management](/security/aitrium-os/access-management).
-- **Audit trail.** Platform and application actions are recorded in a central audit log that each organization's administrators can view and export.
+- **Audit trail.** Platform and application actions are sent to a central audit log that each organization's administrators can view and export. While the audit service is unreachable, AitriumOS queues its events on the workstation, so they reach the log late.
 - **Software integrity.** Signed installers and signed, verified updates. See [Build integrity & validation](/security/aitrium-os/validation).
 
 ## Incident notification

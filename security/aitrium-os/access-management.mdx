@@ -44,7 +44,7 @@ AitriumOS only displays the trials, policies, and actions the signed-in user is 
 
 ### Data added by the trial organization on behalf of a site
 
-When Aitrium has switched it on for a trial, an active **Admin of the trial organization** can use AitriumOS to add data for a participating site, for example to add earlier patients. The server checks on every request that the user is an Admin of the organization that owns the trial and that the site participates in it. These actions are audited, with the acting user and the site the data is attributed to.
+When Aitrium has switched it on for a trial, an active **Admin of the trial organization** can use AitriumOS to add data for a participating site, for example to add earlier patients. The server checks on every request that the user is an Admin of the organization that owns the trial and that the site participates in it. These actions are sent to the audit log as they happen, with the acting user and the site the data is attributed to.
 
 ## Authentication
 
@@ -57,4 +57,4 @@ The application presents the signed-in user's token on every request, and the se
 
 ## Audit trail
 
-Actions in AitriumOS and the Aitrium platform are recorded in a central audit log. AitriumOS sends the user, the action, the resource, and the time; the audit service adds request details such as IP address and user agent. If the audit service cannot be reached, AitriumOS queues events on the workstation and sends them later, so they reach the central log late (see the [firewall allowlist](/security/aitrium-os/data-flows#firewall-allowlist)). Each organization's Admins can view and export their own organization's log. See [Audit logging](/aitrium-admin/audit-logging).
+AitriumOS and the Aitrium platform send user and system actions to a central audit log. AitriumOS sends the user, the action, the resource, and the time; the audit service adds request details such as IP address and user agent. The platform sends its events as each action happens. If the audit service cannot be reached, AitriumOS queues events on the workstation and sends them later, so they reach the central log late (see the [firewall allowlist](/security/aitrium-os/data-flows#firewall-allowlist)). Each organization's Admins can view and export their own organization's log. See [Audit logging](/aitrium-admin/audit-logging).
