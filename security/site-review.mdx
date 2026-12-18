@@ -29,10 +29,10 @@ Details: [Deployment & updates](/security/aitrium-os/deployment) · [Architectur
 |---|---|---|
 | **The de-identified dataset** | The trial organization's SFTP server, over SFTP (SSH), **directly** from the workstation. It does not pass through Aitrium. | Delivery of the trial data. |
 | **Pseudonymized dataset metadata and quality results**: studies, series, modalities, and file counts with de-identified identifiers, the trial's patient code, and quality facts such as dose-volume histograms | Aitrium | Lets the trial organization confirm a submission is complete and run automated quality checks. |
-| **Structure names**, as entered in the plan (for example `Rectum` or `PTV_6000`), with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context (for protocol trials, including the trial's patient code) | Aitrium's structure standardization service. For names that are not exact matches, it passes Google Gemini (Vertex AI) those names with their attributes, names already matched in the same structure set as context, and the trial's structure list and regimen. Gemini does not receive the hashed identifiers or the patient code. | Matching the site's structure names to the trial's nomenclature. The request has no images and no patient name, hospital patient ID, or date of birth fields. |
+| **Structure names**, as entered in the plan and before the dataset is de-identified (for example `Rectum` or `PTV_6000`), with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context (for protocol trials, including the trial's patient code) | Aitrium's structure standardization service. For names that are not exact matches, it passes Google Gemini (Vertex AI) those names with their attributes, names already matched in the same structure set as context, and the trial's structure list and regimen. When more than one study could fill a trial requirement, the service also passes Gemini counts and sample structure names per candidate study, under random tokens, to rank them. Gemini does not receive the hashed identifiers or the patient code. | Matching the site's structure names to the trial's nomenclature. The request has no images and no patient name, hospital patient ID, or date of birth fields. |
 | **Sign-in**: email and password | Google Firebase Authentication | Signing in. |
 | **Sign-in with Microsoft single sign-on** (only if the site's organization uses it) | Aitrium's sign-in service and Microsoft (`login.microsoftonline.com`) | Signing in through the organization's own Microsoft account. |
-| **Audit events**: user, action, resource, and time | Aitrium's audit logging service | The audit trail. If the service is unreachable, events wait on the workstation and reach the central log late. |
+| **Audit events**: user, action, resource, and time | Aitrium's audit logging service | The audit trail. If the service is unreachable, events wait on the workstation (up to 14 days, 25,000 events or 25 MB) and reach the central log late. |
 | **Connectivity reports**: whether each Aitrium service is reachable, and whether a proxy is used | Aitrium | Support and network diagnostics. |
 
 Details: [Data flows & residency](/security/aitrium-os/data-flows)
@@ -57,7 +57,7 @@ Details, including what happens if a destination is blocked: [Firewall allowlist
 
 ## De-identification
 
-De-identification runs **on the workstation**, applying the de-identification policy the trial organization defines for its trial, exactly as written. AitriumOS de-identifies a working copy of the selected files and checks the result. The dataset is sent only after de-identification and that check have completed.
+De-identification runs **on the workstation**, applying the de-identification policy the trial organization defines for its trial, exactly as written. AitriumOS de-identifies a working copy of the selected files and checks the result. The dataset is sent to the trial organization only after de-identification and that check have completed. Structure names are sent for standardization before this step, as described [above](/security/site-review#what-data-leaves-the-site).
 
 ## Local data handling
 
@@ -73,7 +73,7 @@ Details: [Transfer credentials](/security/aitrium-os/data-flows#transfer-credent
 - **The site manages its own users.** The site's administrators invite and remove their users. Invitations expire after 7 days.
 - **Scoped to the trial.** Users see only the trials their site participates in and they are granted. Viewing a trial and sending data to it are separate rights.
 - **Enforced by the server** on every request.
-- **Audited.** User and application actions are sent to a central audit log, which the site's administrators can view and export. If the audit service is unreachable, AitriumOS queues events on the workstation and sends them later.
+- **Audited.** User and application actions are sent to a central audit log, which the site's administrators can view and export. If the audit service is unreachable, AitriumOS queues events on the workstation and sends them later. AitriumOS keeps undelivered events on the workstation for up to 14 days, within a limit of 25,000 events or 25 MB; events still queued beyond those limits are not kept, oldest lower-priority events first.
 
 Details: [Access management](/security/aitrium-os/access-management)
 
@@ -98,7 +98,7 @@ Details: [Data protection](/security/data-protection)
 
 | Checklist item | Answer |
 |---|---|
-| Technical and organizational measures | Local processing of imaging, de-identification before transfer, HTTPS (TLS) to Aitrium and SFTP (SSH) to the trial organization, encryption at rest, individual accounts with server-side authorization, audit trail, and signed software. See this page and [Data protection](/security/data-protection#security-measures). |
+| Technical and organizational measures | Local processing of imaging, de-identification of the dataset before it is sent to the trial organization, HTTPS (TLS) to Aitrium and SFTP (SSH) to the trial organization, encryption at rest, individual accounts with server-side authorization, audit trail, and signed software. See this page and [Data protection](/security/data-protection#security-measures). |
 | Data hosting | Google Cloud, United States. Patient imaging is not hosted by Aitrium. See [Hosting](/security/data-protection#hosting). |
 | Access management | Individual accounts managed by the site, trial-scoped permissions, server-side enforcement. See [Access management](/security/aitrium-os/access-management). |
 | Sub-processors | See [Sub-processors](/security/data-protection#sub-processors). |
