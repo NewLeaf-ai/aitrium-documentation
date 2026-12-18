@@ -2,8 +2,7 @@
 """Render security/site-review.mdx to a designed PDF with local headless Chrome.
 
 Usage:
-  scripts/render-site-review-pdf                       # generic participating-site PDF
-  scripts/render-site-review-pdf --site "Site name" --trial "Trial" --out /path/file.pdf
+  scripts/render-site-review-pdf                       # writes public/downloads/…pdf
 
 Only the Python standard library and an installed Google Chrome / Chromium are used.
 The converter handles the Markdown subset the page uses: headings, paragraphs, bullet
@@ -215,10 +214,6 @@ a { color: __ACCENT__; text-decoration: none; }
             margin: 0 0 5mm; color: #111827; }
 .cover .for { font-size: 12pt; color: #4b5563; margin: 0 0 10mm; max-width: 135mm; }
 .cover .meta { font-size: 10.5pt; color: #374151; }
-.cover dl { margin: 10mm 0 0; display: grid; grid-template-columns: 22mm 1fr; row-gap: 2.5mm;
-            font-size: 10.5pt; }
-.cover dt { color: #6b7280; }
-.cover dd { margin: 0; color: #111827; font-weight: 500; }
 .cover .foot { margin-top: auto; padding-top: 5mm; border-top: .25mm solid #e5e7eb;
                font-size: 8.5pt; color: #4b5563; line-height: 1.7; }
 .cover .foot strong { color: #111827; font-weight: 500; }
@@ -382,14 +377,7 @@ def css_string(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def build_html(title: str, body: str, sections: list[tuple[str, str]], site: str, trial: str,
-               version: str, date: str) -> str:
-    rows = []
-    if site:
-        rows.append(f"<dt>Site</dt><dd>{html.escape(site)}</dd>")
-    if trial:
-        rows.append(f"<dt>Trial</dt><dd>{html.escape(trial)}</dd>")
-    details = f"<dl>{''.join(rows)}</dl>" if rows else ""
+def build_html(title: str, body: str, sections: list[tuple[str, str]], version: str, date: str) -> str:
     audience = "For a participating site's IT, security, and data protection reviewers"
     footer_mark = data_uri_text(logo_svg("9", "9"), "image/svg+xml")
     footer_left = f'url({footer_mark}) {css_string("   " + title + " · " + version)}'
@@ -409,7 +397,6 @@ def build_html(title: str, body: str, sections: list[tuple[str, str]], site: str
   <h1>{html.escape(title)}</h1>
   <div class="for">{audience}</div>
   <div class="meta">{html.escape(version)} · {html.escape(date)}</div>
-  {details}
   <div class="foot"><strong>{html.escape(VENDOR)}</strong> · {SUPPORT}<br>
   Current version online: <a href="{PAGE_URL}">{PAGE_URL.split("//", 1)[1]}</a></div>
 </section>
@@ -427,18 +414,9 @@ def data_uri_text(text: str, mime: str) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--site", default="", help="Site name for the cover (optional)")
-    ap.add_argument("--trial", default="", help="Trial name for the cover (optional)")
-    ap.add_argument("--out", default="", help="Output PDF path (required with --site or --trial)")
+    ap.add_argument("--out", default=str(DEFAULT_OUT), help="Output PDF path (default: %(default)s)")
     args = ap.parse_args()
-
-    named = bool(args.site.strip() or args.trial.strip())
-    if named and not args.out:
-        sys.exit("A copy with --site or --trial needs an explicit --out path outside the repo's public/ folder.")
-    out = Path(args.out or DEFAULT_OUT).resolve()
-    public = (REPO / "public").resolve()
-    if named and (out == public or public in out.parents):
-        sys.exit("Refusing to write a site- or trial-specific copy under public/: it would be published.")
+    out = Path(args.out).resolve()
 
     title, meta, body, sections = parse_page(PAGE.read_text(encoding="utf-8"))
     m = re.match(r"Covers (.+?) · Updated (.+)", meta)
@@ -450,7 +428,7 @@ def main() -> None:
     chrome = find_chrome()
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "site-review.html"
-        document = build_html(title, body, sections, args.site, args.trial, version, date)
+        document = build_html(title, body, sections, version, date)
         # Self-contained: embedded data: URIs only; never a file, http(s), or @import reference.
         # (Plain <a href> links are not loaded while rendering; they stay as PDF links.)
         if external_resources(document):

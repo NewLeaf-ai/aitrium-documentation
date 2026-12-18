@@ -39,7 +39,7 @@ Install our Github App to auto propagate changes from your repo to your deployme
 2. Run `scripts/render-site-review-pdf` (Python 3 standard library and a local Google Chrome; set `CHROME_PATH` if Chrome is elsewhere).
 3. Commit the page and the PDF together.
 
-For a copy addressed to one site, add `--site "Site name"`, optionally `--trial "Trial"`, and an explicit `--out <path>`. The script requires `--out` for these copies and refuses to write them under `public/`, so they are never published. Chrome runs offline: the page is self-contained and network requests are blocked.
+There is one PDF for all sites; it names no site or trial. Chrome runs offline: the page is self-contained and network requests are blocked.
 
 The PDF uses the Aitrium logo from `logo/light.svg` and the Inter typeface vendored in `scripts/assets/fonts/` (SIL Open Font License 1.1, `OFL.txt`), both embedded as `data:` URIs. It opens with a contents list linking to each section and carries PDF bookmarks for the headings.
 
