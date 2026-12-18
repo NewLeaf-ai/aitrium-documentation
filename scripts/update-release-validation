@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Update the docs for a promoted AitriumOS release from its VirusTotal record.
+
+Usage:
+  scripts/update-release-validation --results virustotal.json [--updated "December 18, 2026"]
+
+The record is the virustotal.json the newleaf-native release workflow attaches to each
+release (stage 1). This script is stage 2, run by .github/workflows/release-validation.yml
+when a version is promoted:
+
+- security/aitrium-os/validation.mdx: renders the "Current release" section (validation
+  table, hash manifest, VirusTotal report links). When the version is newer than the one
+  on the page, the old current release becomes the "Previous release" section, replacing
+  the one before it. Re-running for the version already on the page re-renders it.
+- security/site-review.mdx: the cover line "Covers AitriumOS <v> · Updated <date>".
+- Any page saying "including the current release, <v>".
+
+It refuses, and changes nothing, unless both installers have a Valid Authenticode
+signature with a Microsoft RFC 3161 timestamp and zero malicious or suspicious
+VirusTotal results: anything else needs a person to review and word it.
+Re-render the PDF afterwards with scripts/render-site-review-pdf.
+
+Only the Python standard library is used.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+VALIDATION = Path("security/aitrium-os/validation.mdx")
+SITE_REVIEW = Path("security/site-review.mdx")
+
+TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+CURRENT_RE = re.compile(r"^## Current release: AitriumOS (\d+\.\d+\.\d+) for Windows \(x64\)$", re.M)
+PREVIOUS_RE = re.compile(r"^## Previous release: AitriumOS (\d+\.\d+\.\d+) for Windows \(x64\)$", re.M)
+COVER_RE = re.compile(r"^Covers AitriumOS \d+\.\d+\.\d+ · Updated [A-Z][a-z]+ \d{1,2}, \d{4} · ", re.M)
+CURRENT_NOTE_RE = re.compile(r"(including the current release, )\d+\.\d+\.\d+")
+
+SIGNING_ROW = (
+    "| **Authenticode code-signature verification** (both installers) | ✅ Signed through "
+    "Microsoft Trusted Signing, with a Microsoft RFC 3161 timestamp.{extra} |"
+)
+SIGNING_EXTRA = " Confirms the binaries are signed by the stated publisher and unaltered since signing."
+SCAN_ROW = (
+    "| **Multi-engine static scan** (including major EDR/AV vendors, via VirusTotal) | ✅ Clean: "
+    "0 detections on both installers (0/{msi} MSI, 0/{nsis} NSIS). |"
+)
+
+
+class Refused(Exception):
+    pass
+
+
+def long_date(d: datetime) -> str:
+    return f"{d.strftime('%B')} {d.day}, {d.year}"
+
+
+# --------------------------------------------------------------------------- record
+
+
+def load_record(record: dict) -> dict:
+    """Check the stage-1 record and reduce it to what the pages need."""
+    issues = []
+    m = TAG_RE.match(str(record.get("tag", "")))
+    if record.get("schema") != 1:
+        issues.append(f"unknown schema {record.get('schema')!r}")
+    if not m:
+        issues.append(f"not a release tag: {record.get('tag')!r}")
+    files = {f.get("kind"): f for f in record.get("files", [])}
+    if sorted(files) != ["msi", "nsis"]:
+        issues.append(f"expected the msi and nsis installers, got {sorted(files)}")
+    dates = []
+    for kind in ("msi", "nsis"):
+        f = files.get(kind)
+        if not f:
+            continue
+        sig = f.get("authenticode") or {}
+        vt = f.get("virustotal") or {}
+        if not SHA256_RE.match(str(f.get("sha256", ""))):
+            issues.append(f"{kind}: bad sha256")
+        if sig.get("status") != "Valid" or sig.get("timestamped") is not True:
+            issues.append(f"{kind}: Authenticode is not Valid and timestamped")
+        if not str(sig.get("signer_issuer", "")).startswith("Microsoft ID Verified CS"):
+            issues.append(f"{kind}: not signed through Microsoft Trusted Signing")
+        if "Microsoft" not in str(sig.get("timestamper_issuer", "")):
+            issues.append(f"{kind}: timestamp is not from a Microsoft authority")
+        hits = int(vt.get("malicious", 0)) + int(vt.get("suspicious", 0))
+        if hits:
+            issues.append(f"{kind}: {hits} VirusTotal detection(s)")
+        if int(vt.get("engines_total", 0)) <= 0:
+            issues.append(f"{kind}: no VirusTotal engine results")
+        expected_url = "https://www.virustotal.com/gui/file/" + str(f.get("sha256"))
+        if vt.get("report_url") != expected_url:
+            issues.append(f"{kind}: report URL does not match the file hash")
+        try:
+            dates.append(datetime.strptime(vt["analysis_date"], "%Y-%m-%dT%H:%M:%SZ"))
+        except (KeyError, ValueError):
+            issues.append(f"{kind}: bad analysis_date")
+    if issues:
+        raise Refused("; ".join(issues))
+    version = ".".join(m.groups())
+    return {
+        "version": version,
+        "msi": {"sha256": files["msi"]["sha256"], "engines": files["msi"]["virustotal"]["engines_total"],
+                "url": files["msi"]["virustotal"]["report_url"]},
+        "nsis": {"sha256": files["nsis"]["sha256"], "engines": files["nsis"]["virustotal"]["engines_total"],
+                 "url": files["nsis"]["virustotal"]["report_url"]},
+        "scanned": long_date(max(dates)),
+    }
+
+
+# --------------------------------------------------------------------------- sections
+
+
+def hash_table(r: dict) -> list:
+    v = r["version"]
+    return [
+        "| Installer | SHA-256 |",
+        "|---|---|",
+        f"| `AitriumOS_{v}_x64_en-US.msi` (MSI) | `{r['msi']['sha256']}` |",
+        f"| `AitriumOS_{v}_x64-setup.exe` (NSIS) | `{r['nsis']['sha256']}` |",
+    ]
+
+
+def report_links(r: dict) -> list:
+    return [
+        f"**Independent verification (VirusTotal, scanned {r['scanned']}):**",
+        f"- [MSI installer report (0/{r['msi']['engines']})]({r['msi']['url']})",
+        f"- [NSIS installer report (0/{r['nsis']['engines']})]({r['nsis']['url']})",
+    ]
+
+
+def current_section(r: dict) -> str:
+    v = r["version"]
+    lines = [
+        f"## Current release: AitriumOS {v} for Windows (x64)",
+        "",
+        "| Validation | Result |",
+        "|---|---|",
+        SIGNING_ROW.format(extra=SIGNING_EXTRA),
+        "| **Cryptographic integrity (hash manifest)** | ✅ Recorded below. Lets your team confirm "
+        "a downloaded file matches the published build. |",
+        SCAN_ROW.format(msi=r["msi"]["engines"], nsis=r["nsis"]["engines"]),
+        "| **EDR behavioral validation** (install and full submission workflow on an EDR-enrolled "
+        "Windows 11 endpoint) | Available on request, run against an evaluation tenant or supported "
+        "under your own policy. |",
+        "",
+        f"### {v} hash manifest (SHA-256)",
+        "",
+        *hash_table(r),
+        "",
+        "To check a file on Windows, run `Get-FileHash <file> -Algorithm SHA256` in PowerShell and "
+        "compare the result with the table.",
+        "",
+        *report_links(r),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def previous_section(r: dict) -> str:
+    lines = [
+        f"## Previous release: AitriumOS {r['version']} for Windows (x64)",
+        "",
+        f"Recorded {r['scanned']}.",
+        "",
+        "| Validation | Result |",
+        "|---|---|",
+        SIGNING_ROW.format(extra=""),
+        SCAN_ROW.format(msi=r["msi"]["engines"], nsis=r["nsis"]["engines"]),
+        "",
+        *hash_table(r),
+        "",
+        *report_links(r),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def parse_current(section: str) -> dict:
+    """Read back a rendered current section, to demote it. Strict: anything not in the
+    rendered form (for example a release whose scan was never published) is refused."""
+    m = CURRENT_RE.search(section)
+    v = m.group(1)
+    def grab(pattern: str, what: str) -> re.Match:
+        found = re.search(pattern, section, re.M)
+        if not found:
+            raise Refused(f"the current release ({v}) has no {what} on the page; "
+                          "move it to Previous release by hand, then re-run")
+        return found
+    msi = grab(rf"^\| `AitriumOS_{re.escape(v)}_x64_en-US\.msi` \(MSI\) \| `([0-9a-f]{{64}})` \|$", "MSI hash")
+    nsis = grab(rf"^\| `AitriumOS_{re.escape(v)}_x64-setup\.exe` \(NSIS\) \| `([0-9a-f]{{64}})` \|$", "NSIS hash")
+    counts = grab(r"✅ Clean: 0 detections on both installers \(0/(\d+) MSI, 0/(\d+) NSIS\)\.", "clean scan result")
+    scanned = grab(r"^\*\*Independent verification \(VirusTotal, scanned ([A-Z][a-z]+ \d{1,2}, \d{4})\):\*\*$",
+                   "VirusTotal report links")
+    r = {
+        "version": v,
+        "msi": {"sha256": msi.group(1), "engines": int(counts.group(1)),
+                "url": "https://www.virustotal.com/gui/file/" + msi.group(1)},
+        "nsis": {"sha256": nsis.group(1), "engines": int(counts.group(2)),
+                 "url": "https://www.virustotal.com/gui/file/" + nsis.group(1)},
+        "scanned": scanned.group(1),
+    }
+    if current_section(r) != section.rstrip("\n") + "\n":
+        raise Refused(f"the current release section ({v}) was edited by hand; "
+                      "move it to Previous release by hand, then re-run")
+    return r
+
+
+def version_key(v: str) -> tuple:
+    return tuple(int(x) for x in v.split("."))
+
+
+def update_validation(text: str, r: dict) -> str:
+    cur = CURRENT_RE.search(text)
+    prev = PREVIOUS_RE.search(text)
+    if not cur or not prev or prev.start() < cur.start():
+        raise Refused("validation.mdx needs a Current release section followed by a Previous release section")
+    if re.search(r"^## ", text[prev.end():], re.M):
+        raise Refused("validation.mdx has a section after Previous release; this script expects it last")
+    head, current, previous = text[:cur.start()], text[cur.start():prev.start()], text[prev.start():]
+    on_page = cur.group(1)
+    if version_key(r["version"]) < version_key(on_page):
+        raise Refused(f"{r['version']} is older than the current release on the page ({on_page})")
+    if r["version"] == on_page:  # re-render the same release, keep its predecessor
+        return head + current_section(r) + "\n" + previous
+    demoted = parse_current(current.rstrip("\n") + "\n")
+    return head + current_section(r) + "\n" + previous_section(demoted)
+
+
+def update_cover(text: str, version: str, updated: str) -> str:
+    new, n = COVER_RE.subn(f"Covers AitriumOS {version} · Updated {updated} · ", text)
+    if n != 1:
+        raise Refused(f"{SITE_REVIEW} needs exactly one 'Covers AitriumOS <v> · Updated <date> · ' line")
+    return new
+
+
+def update_all(root: Path, record: dict, updated: str) -> list:
+    """Compute every change first; write only if all of them succeed. Returns changed paths."""
+    r = load_record(record)
+    changes = {}
+    path = root / VALIDATION
+    changes[path] = update_validation(path.read_text(encoding="utf-8"), r)
+    path = root / SITE_REVIEW
+    changes[path] = update_cover(path.read_text(encoding="utf-8"), r["version"], updated)
+    for page in sorted(root.rglob("*.mdx")):
+        if {"node_modules", "scripts"} & set(page.relative_to(root).parts):
+            continue
+        text = changes.get(page) or page.read_text(encoding="utf-8")
+        if CURRENT_NOTE_RE.search(text):
+            changes[page] = CURRENT_NOTE_RE.sub(lambda m: m.group(1) + r["version"], text)
+    changed = []
+    for page, text in changes.items():
+        if page.read_text(encoding="utf-8") != text:
+            page.write_text(text, encoding="utf-8")
+            changed.append(str(page.relative_to(root)))
+    return changed
+
+
+def main(argv=None) -> int:
+    import json
+
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--results", required=True, help="virustotal.json from the release")
+    parser.add_argument("--updated", help='cover date, e.g. "December 18, 2026" (default: today, UTC)')
+    parser.add_argument("--root", default=str(REPO), help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    updated = args.updated or long_date(datetime.now(timezone.utc))
+    if not re.fullmatch(r"[A-Z][a-z]+ \d{1,2}, \d{4}", updated):
+        parser.error(f"--updated must look like 'December 18, 2026', got {updated!r}")
+    with open(args.results, encoding="utf-8") as fh:
+        record = json.load(fh)
+    try:
+        changed = update_all(Path(args.root), record, updated)
+    except Refused as err:
+        print(f"Refused, nothing changed: {err}", file=sys.stderr)
+        return 3
+    for path in changed:
+        print(f"updated {path}")
+    if not changed:
+        print("already up to date")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

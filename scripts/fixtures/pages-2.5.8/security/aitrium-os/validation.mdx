@@ -1,0 +1,72 @@
+---
+title: "Build Integrity & Validation"
+description: "Code signing, integrity hashes, multi-engine scan results, endpoint-protection guidance, and privileges."
+---
+
+import { Audience } from '/snippets/audience.mdx';
+
+<Audience who="Site IT · Security and compliance reviewers" />
+
+AitriumOS Windows installers are code-signed and independently verifiable by their published SHA-256 hashes; macOS builds are signed with an Apple Developer ID and notarized by Apple. This page documents the integrity controls and the validation recorded for releases.
+
+## Endpoint protection (EDR / antivirus) compatibility
+
+There are no known incompatibilities with endpoint-protection (EDR / antivirus) products. AitriumOS is a code-signed application that runs in the user's context. Some behaviors of imaging software can draw heuristic attention: reading and writing many DICOM files in the working folder, the loopback proxy relay used with authenticating proxies, and the in-app updater downloading and launching a signed installer.
+
+**Network rules.** Where per-application firewall rules control which programs may connect, allow the executable `NewLeaf.exe` so the direct SFTP transfer is not blocked: `C:\Program Files\AitriumOS\NewLeaf.exe` (per-machine MSI) or `%LOCALAPPDATA%\AitriumOS\NewLeaf.exe` (per-user NSIS). See [Deployment & updates](/security/aitrium-os/deployment#firewall-and-endpoint-security-rules).
+
+**Antivirus exclusions, only if your own validation needs them.** If your endpoint product flags AitriumOS during your own testing, scope any exception as narrowly as your policy allows, using:
+
+- **Code-signing publisher.** Windows installers and the application are signed through **Microsoft Trusted Signing**; the publisher is shown in the file's **Properties → Digital Signatures** tab.
+- **Install path.** `C:\Program Files\AitriumOS\` (MSI) or `%LOCALAPPDATA%\AitriumOS\` (NSIS).
+- **Application data.** `%LOCALAPPDATA%\newleaf.ai\` (application database) and `%APPDATA%\newleaf.ai\` (other application data).
+- **Working folder.** `%TEMP%\aitrium-processing-<user>\`, where working copies are made during a submission and deleted automatically. If that drive lacks space, AitriumOS uses `<drive>\aitrium-working\` on another local drive.
+
+<Note>
+  Endpoint-protection results are policy-dependent, so a behavioral pass in your own EDR environment is the authoritative test. Aitrium can support a validation pass on request.
+</Note>
+
+## Privileges & OS compatibility
+
+- **No local administrator privileges** are required for normal operation under either installer; the per-user (NSIS) installer also installs without administrator rights.
+- **Windows 11 and Windows 10** (64-bit / x64) are supported; WebView2 is included with Windows 11.
+
+## Current release: AitriumOS 2.5.8 for Windows (x64)
+
+| Validation | Result |
+|---|---|
+| **Authenticode code-signature verification** (both installers) | ✅ Signed through Microsoft Trusted Signing, with a Microsoft RFC 3161 timestamp. Confirms the binaries are signed by the stated publisher and unaltered since signing. |
+| **Cryptographic integrity (hash manifest)** | ✅ Recorded below. Lets your team confirm a downloaded file matches the published build. |
+| **Multi-engine static scan** (including major EDR/AV vendors, via VirusTotal) | ✅ Clean: 0 detections on both installers (0/62 MSI, 0/65 NSIS). |
+| **EDR behavioral validation** (install and full submission workflow on an EDR-enrolled Windows 11 endpoint) | Available on request, run against an evaluation tenant or supported under your own policy. |
+
+### 2.5.8 hash manifest (SHA-256)
+
+| Installer | SHA-256 |
+|---|---|
+| `AitriumOS_2.5.8_x64_en-US.msi` (MSI) | `ae46a33b2266384efcb397dc1ac35e492881ff27d6b4fdb16ffca1027b122d12` |
+| `AitriumOS_2.5.8_x64-setup.exe` (NSIS) | `0639885d34855e28219cf96d9555e526131b69682df40b4936f026cb16555578` |
+
+To check a file on Windows, run `Get-FileHash <file> -Algorithm SHA256` in PowerShell and compare the result with the table.
+
+**Independent verification (VirusTotal, scanned December 18, 2026):**
+- [MSI installer report (0/62)](https://www.virustotal.com/gui/file/ae46a33b2266384efcb397dc1ac35e492881ff27d6b4fdb16ffca1027b122d12)
+- [NSIS installer report (0/65)](https://www.virustotal.com/gui/file/0639885d34855e28219cf96d9555e526131b69682df40b4936f026cb16555578)
+
+## Previous release: AitriumOS 2.5.2 for Windows (x64)
+
+Recorded December 11, 2026.
+
+| Validation | Result |
+|---|---|
+| **Authenticode code-signature verification** (both installers) | ✅ Valid on Windows 11. The signature chains to the Microsoft Identity Verification Root Certificate Authority 2020 (issued via Microsoft Trusted Signing) and is RFC 3161 timestamped by the Microsoft Public RSA Timestamping CA 2020 (December 10, 2026). |
+| **Multi-engine static scan** (including major EDR/AV vendors, via VirusTotal) | ✅ Clean: 0 detections on both installers (0/60 MSI, 0/67 NSIS). |
+
+| Installer | SHA-256 |
+|---|---|
+| `AitriumOS_2.5.2_x64_en-US.msi` (MSI) | `8afb21f04c2609a0fc916176db1a5a1a0c904799befe2cd38b540ecd17447af4` |
+| `AitriumOS_2.5.2_x64-setup.exe` (NSIS) | `d1380ba35ccf18c7ea7b0eb7accea8b0b23e80167cb8cabce583cd2334499ba2` |
+
+**Independent verification (VirusTotal, scanned December 11, 2026):**
+- [MSI installer report (0/60)](https://www.virustotal.com/gui/file/8afb21f04c2609a0fc916176db1a5a1a0c904799befe2cd38b540ecd17447af4)
+- [NSIS installer report (0/67)](https://www.virustotal.com/gui/file/d1380ba35ccf18c7ea7b0eb7accea8b0b23e80167cb8cabce583cd2334499ba2)
