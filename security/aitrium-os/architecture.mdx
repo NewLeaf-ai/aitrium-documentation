@@ -24,7 +24,7 @@ You install nothing server-side. The cloud platform comprises:
 - An authenticated API (`api.aitriumos.com`) the application calls for trial definitions, policies, submission records, and quality facts.
 - A structure standardization service that matches structure names to the trial's nomenclature. See [Structure standardization](/security/aitrium-os/data-flows#structure-standardization).
 - An audit logging service.
-- Sign-in: Google Firebase Authentication, and an Aitrium sign-in service for organizations that use Microsoft single sign-on.
+- Sign-in: Google Firebase Authentication.
 - A managed database, Google Cloud KMS for transfer credentials, and object storage for application updates.
 
 These services run on Google Cloud in the United States. See [Data protection](/security/data-protection).
@@ -44,7 +44,7 @@ flowchart TB
     DB[("Managed database")]
     STD["Structure standardization"]
     AUD["Audit logging"]
-    IDP["Sign-in<br/>(Firebase Authentication, SSO)"]
+    IDP["Sign-in<br/>(Firebase Authentication)"]
     STORE[("Object storage<br/>(app updates)")]
     API <--> DB
   end

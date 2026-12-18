@@ -31,9 +31,10 @@ Details: [Deployment & updates](/security/aitrium-os/deployment) · [Architectur
 | **Pseudonymized dataset metadata and quality results**: studies, series, modalities, and file counts with de-identified identifiers, the trial's patient code, and quality facts such as dose-volume histograms | Aitrium | Lets the trial organization confirm a submission is complete and run automated quality checks. |
 | **Structure names**, as entered in the plan and before the dataset is de-identified (for example `Rectum` or `PTV_6000`), with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context (for protocol trials, including the trial's patient code) | Aitrium's structure standardization service. For names that are not exact matches, it passes Google Gemini (Vertex AI) those names with their attributes, names already matched in the same structure set as context, and the trial's structure list and regimen. When more than one study could fill a trial requirement, the service may also pass Gemini counts and sample structure names per candidate study, under random tokens, to rank them. Gemini does not receive the hashed identifiers or the patient code. | Matching the site's structure names to the trial's nomenclature. The request has no images and no patient name, hospital patient ID, or date of birth fields. |
 | **Sign-in**: email and password | Google Firebase Authentication | Signing in. |
-| **Sign-in with Microsoft single sign-on** (only if set up for the site's organization) | Aitrium's sign-in service and Microsoft (`login.microsoftonline.com`) | Signing in through the organization's own Microsoft account. |
 | **Audit events**: user, action, resource, and time | Aitrium's audit logging service | The audit trail. If the service is unreachable, events wait on the workstation (up to 14 days, 25,000 events or 25 MB) and reach the central log late. |
 | **Connectivity reports**: whether each Aitrium service is reachable, and whether a proxy is used | Aitrium | Support and network diagnostics. |
+
+**Pseudonymized** means this data cannot identify a patient on its own. It is keyed to the trial's patient code, and the hashed plan and structure-set identifiers are one-way fingerprints of the original DICOM identifiers. Only the site, which holds the link between the patient code and its own patient records, and the original files, can connect this data back to a patient. Aitrium never receives that link.
 
 Details: [Data flows & residency](/security/aitrium-os/data-flows)
 
@@ -48,8 +49,6 @@ Allow outbound **HTTPS (TCP 443)** from the workstation to:
 | `rt-plan-standardizer-api-336813653216.us-central1.run.app` | Structure standardization |
 | `audit-logging-microservice-336813653216.us-central1.run.app` | Audit trail |
 | `storage.googleapis.com` | Application updates |
-
-Only if Microsoft single sign-on is set up for the site's organization (arranged with Aitrium): also allow `newleaf-auth-service-336813653216.us-central1.run.app` and `login.microsoftonline.com`. Without them, email and password sign-in works as usual: AitriumOS checks the email's domain with the sign-in service at each sign-in and continues with email and password when that host isn't allowed.
 
 A rule for `*.googleapis.com` covers the Google entries but not the `run.app` hosts. Also allow outbound TCP from the workstation to the trial organization's SFTP server, on the host and port the trial organization gives (typically TCP 22). This connection cannot use a web proxy. A corporate HTTP proxy, including PAC, WPAD, and authenticating proxies, is supported for the HTTPS destinations.
 
@@ -69,7 +68,7 @@ Details: [Transfer credentials](/security/aitrium-os/data-flows#transfer-credent
 
 ## Access and sign-in
 
-- **Individual accounts.** Each user signs in with their own account: email and password, or Microsoft single sign-on if the site's organization sets it up. With single sign-on, the organization's own policies, such as multi-factor authentication, apply.
+- **Individual accounts.** Each user signs in with their own account, using email and password.
 - **The site manages its own users.** The site's administrators invite and remove their users. Invitations expire after 7 days.
 - **Scoped to the trial.** Users see only the trials their site participates in and they are granted. Viewing a trial and sending data to it are separate rights.
 - **Enforced by the server** on every request.

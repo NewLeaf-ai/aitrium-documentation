@@ -45,7 +45,7 @@ The terms of the processing, including any data processing agreement and transfe
 | Structure standardization requests | Structure names as entered in the plan: the anatomy and treatment-target labels on the structure set, such as `Rectum` or `PTV_6000` (sent before the dataset is de-identified), with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context (for protocol trials, including the trial's patient code). See [Structure standardization](/security/aitrium-os/data-flows#structure-standardization). |
 | Audit records | User, action, resource, and time, sent by the application, and the IP address and user agent recorded by the audit service. |
 
-Dataset metadata and quality results are keyed to the trial's patient code, not to the patient's identity.
+**Pseudonymized** means this data cannot identify a patient on its own. It is keyed to the trial's patient code, and the hashed plan and structure-set identifiers are one-way fingerprints of the original DICOM identifiers. Only the site, which holds the link between the patient code and its own patient records, and the original files, can connect this data back to a patient. Aitrium never receives that link.
 
 ## Hosting
 
@@ -64,7 +64,7 @@ Patient imaging is not hosted by Aitrium. The de-identified dataset goes directl
 | Cloudflare, Inc. | DNS and network proxy for `app.aitriumos.com` and `docs.aitriumos.com` | Portal and documentation traffic in transit |
 | Resend, Inc. | Transactional email, such as invitations and notifications | Names, professional email addresses, and trial names |
 
-Microsoft Entra ID is used only by organizations that choose Microsoft single sign-on. It is that organization's own identity provider. For details of a sub-processor, contact [Aitrium support](mailto:support@aitriumos.com).
+For details of a sub-processor, contact [Aitrium support](mailto:support@aitriumos.com).
 
 ## Security measures
 
