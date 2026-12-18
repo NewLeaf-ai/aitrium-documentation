@@ -37,7 +37,7 @@ There are no known incompatibilities with endpoint-protection (EDR / antivirus) 
 |---|---|
 | **Authenticode code-signature verification** (both installers) | ✅ Signed through Microsoft Trusted Signing, with a Microsoft RFC 3161 timestamp. Confirms the binaries are signed by the stated publisher and unaltered since signing. |
 | **Cryptographic integrity (hash manifest)** | ✅ Recorded below. Lets your team confirm a downloaded file matches the published build. |
-| **Multi-engine static scan** (VirusTotal) | Results for 2.5.8 will be published here. The most recent published scan is for 2.5.2, below. |
+| **Multi-engine static scan** (including major EDR/AV vendors, via VirusTotal) | ✅ Clean: 0 detections on both installers (0/62 MSI, 0/65 NSIS). |
 | **EDR behavioral validation** (install and full submission workflow on an EDR-enrolled Windows 11 endpoint) | Available on request, run against an evaluation tenant or supported under your own policy. |
 
 ### 2.5.8 hash manifest (SHA-256)
@@ -48,6 +48,10 @@ There are no known incompatibilities with endpoint-protection (EDR / antivirus) 
 | `AitriumOS_2.5.8_x64-setup.exe` (NSIS) | `0639885d34855e28219cf96d9555e526131b69682df40b4936f026cb16555578` |
 
 To check a file on Windows, run `Get-FileHash <file> -Algorithm SHA256` in PowerShell and compare the result with the table.
+
+**Independent verification (VirusTotal, scanned December 18, 2026):**
+- [MSI installer report (0/62)](https://www.virustotal.com/gui/file/ae46a33b2266384efcb397dc1ac35e492881ff27d6b4fdb16ffca1027b122d12)
+- [NSIS installer report (0/65)](https://www.virustotal.com/gui/file/0639885d34855e28219cf96d9555e526131b69682df40b4936f026cb16555578)
 
 ## Previous release: AitriumOS 2.5.2 for Windows (x64)
 
