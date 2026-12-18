@@ -345,11 +345,15 @@ def main() -> None:
         document = build_html(title, body, sections, args.site, args.trial, version, date)
         # Self-contained: embedded data: URIs only; never a file, http(s), or @import reference.
         # (Plain <a href> links are not loaded while rendering; they stay as PDF links.)
-        refs = re.findall(
-            r"""(?:\bsrc\s*=|url\(|<(?:image|use|link|script|iframe|object|embed|feImage)\b[^>]*?\b(?:xlink:)?href\s*=)"""
-            r"""\s*["']?([^"')\s>]*)""", document, flags=re.IGNORECASE)
+        refs = []
+        for tag in re.finditer(r"<([a-zA-Z][\w:-]*)\b([^>]*)>", document):
+            if tag.group(1).lower() == "a":
+                continue
+            refs += re.findall(r"""\b(?:xlink:)?(?:src|href)\s*=\s*["']?([^"'\s>]*)""",
+                               tag.group(2), flags=re.IGNORECASE)
+        refs += re.findall(r"""url\(\s*["']?([^"')\s]*)""", document, flags=re.IGNORECASE)
         external = [r for r in refs if not r.startswith(("data:", "#"))]
-        if external or "@import" in document:
+        if external or re.search(r"@import", document, flags=re.IGNORECASE):
             sys.exit("The rendered page references an external resource; it must be self-contained.")
         src.write_text(document, encoding="utf-8")
         cmd = [
