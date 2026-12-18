@@ -120,7 +120,8 @@
           {
             "group": "Trust & Security",
             "pages": [
-              "security/overview"
+              "security/overview",
+              "security/data-protection"
             ]
           },
           {

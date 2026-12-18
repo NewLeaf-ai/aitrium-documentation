@@ -38,7 +38,7 @@ Where endpoint-security products or per-application firewall rules control which
 | **MSI** (per-machine) | `C:\Program Files\AitriumOS\NewLeaf.exe` |
 | **NSIS** (per-user) | `%LOCALAPPDATA%\AitriumOS\NewLeaf.exe` |
 
-This matters most for the SFTP transfer to the investigator. It connects directly from the workstation and cannot use a web proxy, so a rule that blocks the program blocks the transfer even when the port is open. AitriumOS reports this case as **Blocked by a firewall** or **Blocked from connecting**. See [Data flows & residency](/security/aitrium-os/data-flows#transfer-to-the-investigator) for the destinations and [Upload connection troubleshooting](/aitrium-os/connection-troubleshooting) for how to validate the connection.
+This matters most for the SFTP transfer to the trial organization. It connects directly from the workstation and cannot use a web proxy, so a rule that blocks the program blocks the transfer even when the port is open. AitriumOS reports this case as **Blocked by a firewall** or **Blocked from connecting**. See [Data flows & residency](/security/aitrium-os/data-flows#transfer-to-the-trial-organization) for the destinations and [Upload connection troubleshooting](/aitrium-os/connection-troubleshooting) for how to validate the connection.
 
 ## Updates
 

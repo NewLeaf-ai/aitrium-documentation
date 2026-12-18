@@ -7,7 +7,7 @@ import { Audience } from '/snippets/audience.mdx';
 
 <Audience who="Security and compliance reviewers · Site IT" />
 
-AitriumOS is the desktop application that **Sites** install on a workstation inside their own network. It receives a clinical trial's data-handling policy and runs validation, standardization, and **de-identification** on the Site's *local* patient DICOM data so the dataset conforms to that policy — before the prepared dataset is transferred directly to the investigator.
+AitriumOS is the desktop application that **Sites** install on a workstation inside their own network. It receives a clinical trial's data-handling policy and runs validation, structure-name standardization, and **de-identification** on the Site's *local* patient DICOM data so the dataset conforms to that policy. It then transfers the prepared dataset directly to the trial organization's server.
 
 <Note>
   AitriumOS is one component of the broader Aitrium platform. This section is the IT/security reference for the **AitriumOS desktop application** specifically; additional platform areas are documented elsewhere in this Trust &amp; Security center over time.
@@ -17,16 +17,16 @@ AitriumOS is the desktop application that **Sites** install on a workstation ins
 
 <CardGroup cols={2}>
   <Card title="Patient data stays local" icon="hard-drive">
-    Raw patient imaging is processed on the workstation and is never uploaded to Aitrium's cloud. It leaves only via a transfer to the investigator's destination.
+    Raw patient imaging is processed on the workstation and is never uploaded to Aitrium's cloud. It leaves only in the de-identified dataset sent to the trial organization's server.
   </Card>
   <Card title="Outbound client only" icon="arrow-up-right">
-    The application initiates outbound HTTPS connections, plus the direct SFTP transfer to the investigator; nothing connects to the workstation. There is no inbound listener and no server software to host.
+    The application starts outbound HTTPS connections, plus the direct SFTP transfer to the trial organization. Nothing on the network connects to it, and there is no server software to host.
   </Card>
   <Card title="No administrator rights" icon="user-check">
     Normal operation requires no elevation, and a per-user installer installs without administrator rights.
   </Card>
-  <Card title="Signed & scanned builds" icon="shield-check">
-    Installers are code-signed via Microsoft Trusted Signing and verified clean by multi-engine scanning; updates are cryptographically verified before they apply.
+  <Card title="Signed builds and updates" icon="shield-check">
+    Installers are code-signed through Microsoft Trusted Signing, with published SHA-256 hashes. Updates are cryptographically verified before they apply.
   </Card>
 </CardGroup>
 
@@ -37,13 +37,16 @@ AitriumOS is the desktop application that **Sites** install on a workstation ins
     Local and cloud components, with system and data-flow diagrams.
   </Card>
   <Card title="Data flows & residency" icon="route" href="/security/aitrium-os/data-flows">
-    Network destinations, ports, firewall allowlist, and where patient data lives.
+    Network destinations, what each connection carries, the firewall allowlist, and where patient data lives.
   </Card>
   <Card title="Access management" icon="users" href="/security/aitrium-os/access-management">
-    Roles, trial-level permissioning, and authentication.
+    Roles, trial-level permissioning, authentication, and the audit trail.
+  </Card>
+  <Card title="Data protection" icon="scale" href="/security/data-protection">
+    Roles under the agreement, personal data, hosting, sub-processors, and incident notification.
   </Card>
   <Card title="Build integrity & validation" icon="badge-check" href="/security/aitrium-os/validation">
-    Code signing, hashes, multi-engine scan results, and endpoint-protection guidance.
+    Code signing, hashes, scan results, and endpoint-protection guidance.
   </Card>
 </CardGroup>
 
@@ -60,7 +63,7 @@ AitriumOS is the desktop application that **Sites** install on a workstation ins
     Proxy configuration, authentication, and the acceptance test.
   </Card>
   <Card title="Trial organization IT: SFTP server compatibility" icon="key-round" href="/security/aitrium-os/sftp-compatibility">
-    Supported SSH algorithms and sign-in methods, and the traffic an investigator's SFTP server will see.
+    Supported SSH algorithms and sign-in methods, and the traffic a trial organization's SFTP server will see.
   </Card>
 </CardGroup>
 

@@ -1,0 +1,89 @@
+---
+title: "Data Protection"
+description: "Roles, personal data, hosting, sub-processors, access, incident notification, and retention for the Aitrium platform."
+---
+
+import { Audience } from '/snippets/audience.mdx';
+
+<Audience who="Data protection officers · Security and compliance reviewers at sites and trial organizations" />
+
+This page summarizes how the Aitrium platform handles personal data. The platform includes the AitriumOS desktop application, the Aitrium web portal, and Aitrium's cloud services. The vendor is **NewLeaf.ai, Inc. DBA Aitrium**.
+
+## Where to find answers
+
+| Common question | Where it is answered |
+|---|---|
+| Technical and organizational measures | [AitriumOS security overview](/security/aitrium-os/overview), [Data flows & residency](/security/aitrium-os/data-flows), [Build integrity & validation](/security/aitrium-os/validation), and this page |
+| Data hosting | [Hosting](#hosting) and [Data residency](/security/aitrium-os/data-flows#data-residency-where-patient-data-lives) |
+| Access management | [Access management](/security/aitrium-os/access-management) |
+| Sub-processors | [Sub-processors](#sub-processors) |
+| Security incident management | [Incident notification](#incident-notification) |
+
+## Roles
+
+For a clinical trial run on the Aitrium platform:
+
+- **The trial organization is the controller.** It decides the purposes and means of the processing for its trial.
+- **Aitrium is a processor** for the trial organization, under the agreement between the trial organization and Aitrium.
+- **Participating sites** prepare and send trial data with AitriumOS, as the trial organization's trial requires.
+
+The terms of the processing, including any data processing agreement and transfer mechanism, are set in the agreement between the trial organization and Aitrium. Questions about that agreement, or about a site's role in the trial, are for the trial organization to answer.
+
+## Personal data
+
+**Never received by Aitrium:**
+
+- Patient imaging: DICOM and DICOM-RT files, original or de-identified, including pixel data.
+- Patient name, date of birth, and hospital patient ID. AitriumOS uses these only on the site's workstation.
+
+**Processed by Aitrium:**
+
+| Category | Content |
+|---|---|
+| Professional user data | Name, professional email, role, organization, and sites of site and trial-organization staff. |
+| Pseudonymized dataset metadata | Submission records: dataset structure (studies, series, modalities, file counts) with de-identified identifiers, the trial's patient code, and the transfer outcome. |
+| Quality results | Quality facts derived from the de-identified dataset, such as plan parameters, structure names and volumes, and dose-volume histograms, and the quality results computed from them. |
+| Structure standardization requests | Structure names with type, volume, prescribed dose, and body part. See [Structure standardization](/security/aitrium-os/data-flows#structure-standardization). |
+| Audit records | User, action, resource, time, and request details such as IP address and user agent. |
+
+Dataset metadata and quality results are keyed to the trial's patient code, not to the patient's identity.
+
+## Hosting
+
+Aitrium's cloud services run on **Google Cloud in the United States**. The Aitrium API, structure standardization, audit logging, and sign-in services run in Google Cloud region `us-central1`. The web portal at `app.aitriumos.com` is hosted by Vercel.
+
+Patient imaging is not hosted by Aitrium. The de-identified dataset goes directly from the site's workstation to the trial organization's own server.
+
+## Sub-processors
+
+| Sub-processor | Service | Data concerned |
+|---|---|---|
+| Google LLC (Google Cloud) | Hosting of Aitrium's cloud services, database, key management, and application updates | All categories above |
+| Google LLC (Firebase Authentication) | User sign-in | Professional user data |
+| Language model service contracted by Aitrium | Matching structure names that do not exactly match the trial's nomenclature | Structure standardization requests only: no images, and no patient name, birth date, or hospital ID |
+| Vercel Inc. | Hosting of the web portal, and page-view statistics for it | Portal sessions and page views |
+| Cloudflare, Inc. | DNS and network proxy for `app.aitriumos.com` and `docs.aitriumos.com` | Portal and documentation traffic in transit |
+| Resend, Inc. | Transactional email, such as invitations and notifications | Names, professional email addresses, and trial names |
+
+Microsoft Entra ID is used only by organizations that choose Microsoft single sign-on. It is that organization's own identity provider. For details of a sub-processor, contact [Aitrium support](mailto:support@aitriumos.com).
+
+## Security measures
+
+- **Local processing.** Patient imaging is processed only on the site's workstation. De-identification follows the trial's policy and runs before any transfer.
+- **Encryption in transit.** All traffic to Aitrium uses HTTPS/TLS. The dataset goes to the trial organization's server over SFTP.
+- **Encryption at rest.** Data in Google Cloud is encrypted at rest. Transfer credentials are additionally encrypted with Google Cloud KMS and are never stored on the workstation. See [Transfer credentials](/security/aitrium-os/data-flows#transfer-credentials).
+- **Access control.** Individual accounts, organization roles, trial-level permissions, and server-side authorization on every request. See [Access management](/security/aitrium-os/access-management).
+- **Audit trail.** Platform and application actions are recorded in a central audit log that each organization's administrators can view and export.
+- **Software integrity.** Signed installers and signed, verified updates. See [Build integrity & validation](/security/aitrium-os/validation).
+
+## Incident notification
+
+Aitrium notifies the trial organization of a personal data breach affecting its data without undue delay after becoming aware of it, and supports the trial organization in meeting its own obligations. The trial organization, as controller, decides how participating sites are informed.
+
+Report a suspected security incident or vulnerability to [Aitrium support](mailto:support@aitriumos.com).
+
+## Retention
+
+- **In Aitrium's cloud.** Data is kept and deleted as set in the agreement between the trial organization and Aitrium.
+- **On the site's workstation.** Working copies made while preparing a submission are deleted automatically.
+- **The transferred dataset.** It is held on the trial organization's server, under the trial organization's own policy.

@@ -94,7 +94,7 @@ Configuring a proxy does not enforce a workstation-wide ban on direct traffic. K
   **The proxy applies to AitriumOS's HTTPS traffic only.** The SFTP transfer of the prepared dataset to the trial's server always connects **directly** from the workstation, on the trial's configured port (usually TCP 22). It cannot be sent through an HTTP proxy, and a proxy or PAC setting has no effect on it.
 </Warning>
 
-On a network that blocks direct outbound traffic, add a firewall exception for the trial's SFTP host and port, and allow the AitriumOS program `NewLeaf.exe` rather than only the port. The host and port are listed in **Settings → Network → Upload destinations**, where **Check now** confirms the connection. See [transfer destinations](/security/aitrium-os/data-flows#transfer-to-the-investigator) and [Upload connection troubleshooting](/aitrium-os/connection-troubleshooting).
+On a network that blocks direct outbound traffic, add a firewall exception for the trial's SFTP host and port, and allow the AitriumOS program `NewLeaf.exe` rather than only the port. The host and port are listed in **Settings → Network → Upload destinations**, where **Check now** confirms the connection. See [transfer destinations](/security/aitrium-os/data-flows#transfer-to-the-trial-organization) and [Upload connection troubleshooting](/aitrium-os/connection-troubleshooting).
 
 ## Authentication and credential protection
 

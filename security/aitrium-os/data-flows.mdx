@@ -1,99 +1,140 @@
 ---
 title: "Data Flows & Residency"
-description: "Network destinations, ports, firewall allowlist, where patient data lives, and how transfer credentials are handled."
+description: "Network destinations, ports, firewall allowlist, what each connection carries, where patient data lives, and how transfer credentials are handled."
 ---
 
 import { Audience } from '/snippets/audience.mdx';
 
 <Audience who="Security and compliance reviewers · Site IT (firewall allowlist)" />
 
-All communication between AitriumOS and Aitrium/Google cloud services is **HTTPS/TLS over port 443**, always initiated outbound by the application. The only non-443 traffic is the transfer of the prepared dataset to the investigator's endpoint (typically SFTP over TCP 22), whose destination is defined by the investigator — not by your Site.
+All communication between AitriumOS and Aitrium or Google cloud services is **HTTPS/TLS over port 443**, always started outbound by the application. The only other traffic is the transfer of the prepared dataset to the trial organization's server (typically SFTP over TCP 22). The trial organization defines that destination, not your site.
 
 ## Submission sequence
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant TM as Trial Manager
-    participant AC as Aitrium Cloud
-    participant SU as Site User
-    participant OS as AitriumOS (local)
-    participant INV as Investigator destination
+    participant TO as Trial organization
+    participant AC as Aitrium cloud
+    participant SU as Site user
+    participant OS as AitriumOS (workstation)
+    participant STD as Structure standardization (Aitrium)
+    participant DEST as Trial organization's SFTP server
 
-    TM->>AC: Create trial with policies (de-identification, protocol, sites)
-    SU->>AC: Sign in and request active trials
-    AC-->>SU: Return authorized trials
-    SU->>AC: Select trial and request policies
-    AC-->>SU: Return trial policies
-    SU->>OS: Select local patient dataset
-    Note over OS: Validate, standardize, and<br/>de-identify — all on the workstation
-    OS->>INV: Transfer standardized, de-identified dataset (direct)
-    OS->>AC: Send sanitized QA results & dataset structure (no imaging)
-    AC->>TM: Notify of new submission
+    TO->>AC: Configure trial (de-identification and quality policies, sites)
+    SU->>AC: Sign in and open authorized trials
+    AC-->>SU: Trials and policies
+    SU->>OS: Select a local patient dataset
+    Note over OS: Read and check the dataset<br/>on the workstation
+    OS->>STD: Structure names with type, volume, prescribed dose<br/>(no images, no patient name, birth date or hospital ID)
+    STD-->>OS: Suggested matches to the trial's structure names
+    Note over OS: De-identify by the trial's policy,<br/>re-validate, and extract quality facts
+    OS->>DEST: De-identified dataset (direct, not via Aitrium)
+    OS->>AC: Submission record and quality facts (no images)
+    AC->>TO: New submission available
 ```
 
 <Card title="Interactive version" icon="external-link" href="https://app.eraser.io/workspace/2rQ6SX5mAbjJC7Q1xAKd?origin=share">
   Open the full, interactive submission data-flow diagram.
 </Card>
 
+## What each connection carries
+
+| Connection | Content |
+|---|---|
+| **Sign-in** | Email and password to Google Firebase Authentication, or the organization's Microsoft single sign-on. |
+| **Trial configuration** (from Aitrium) | Trials, de-identification and quality policies, required structures, and permissions. |
+| **Structure standardization** | Structure information only. See [Structure standardization](#structure-standardization). |
+| **Submission records and quality facts** | Dataset structure (studies, series, modalities, file counts) with de-identified identifiers, the trial's patient code, the transfer outcome, and quality facts derived from the de-identified copy. See [Data residency](#data-residency-where-patient-data-lives). |
+| **Audit events** | User, action, resource, and time. |
+| **Connectivity report** | Whether each Aitrium service is reachable, and how the workstation connects (direct or proxy). No IP addresses, file paths, URLs, proxy user names, or patient data. |
+| **Updates** (from Aitrium) | The signed update manifest and packages. |
+| **Dataset transfer** | The de-identified dataset, sent **directly** from the workstation to the trial organization's SFTP server. Never routed through Aitrium. |
+
+Since version 2.5.1, AitriumOS sends no product-usage analytics and contacts no third-party analytics service.
+
+### Structure standardization
+
+Trials name structures in a fixed nomenclature. To match a site's structure names to it, AitriumOS sends each structure's:
+
+- **name**, as it appears in the plan (for example `Rectum` or `PTV_6000`);
+- **type**, **volume**, **prescribed dose**, and **body part examined**;
+- an internal number, and short one-way hashes of the plan and structure-set identifiers.
+
+For protocol trials, the request also carries the trial's own patient code. It contains **no images, and no patient name, date of birth, or hospital patient ID**. Structure names describe anatomy and treatment targets, not the patient.
+
+When more than one study in a dataset could fill a trial requirement, AitriumOS can also ask the service to rank the candidates. That request carries counts and sample structure names for each candidate under random tokens, with no DICOM identifiers.
+
+The service returns suggested matches. It does not store the structure information it receives. Names that match the trial's nomenclature exactly are matched directly; the rest are matched with a large language model service contracted by Aitrium.
+
 ## Firewall allowlist
 
-Permit outbound **HTTPS (TCP 443)** to the following destinations:
+Permit outbound **HTTPS (TCP 443)** from the AitriumOS workstation to the following destinations:
 
 | Destination | Purpose | If blocked |
 |---|---|---|
-| `api.aitriumos.com` | Core Aitrium API (trials, policies, dataset records) | **Submissions blocked** — trials and patient data will not load |
-| `app.aitriumos.com` | Web sign-in and installer downloads | Sign-in and installer downloads blocked |
-| `*.googleapis.com`, `*.firebaseapp.com`, `oauth2.googleapis.com` | User authentication (Google Firebase Authentication) | **Sign-in blocked** |
-| `rt-plan-standardizer-api-336813653216.us-central1.run.app` | Radiotherapy structure standardization — maps a dataset's structure names onto the trial's required structures | **Submissions containing RT structures fail partway through**, at the structure-mapping step. Sign-in and trial loading are unaffected, so a site that allows only the API will not notice until a submission is already under way. |
-| `audit-logging-microservice-336813653216.us-central1.run.app` | Regulatory audit trail of user and system actions | Audit events queue locally and are retried; they are not lost, but they do not reach Aitrium's audit store until the host is reachable. Submissions are unaffected. |
-| `storage.googleapis.com` | Application updates (and any Google Cloud Storage transfer you configure) | App updates unavailable — submissions unaffected |
+| `api.aitriumos.com` | Aitrium API: trials, policies, submission records | **Submissions blocked.** Users can sign in, but trials and patient data do not load. |
+| `identitytoolkit.googleapis.com`, `securetoken.googleapis.com` | Sign-in and session renewal (Google Firebase Authentication) | **Sign-in blocked.** |
+| `newleaf-auth-service-336813653216.us-central1.run.app` | Aitrium sign-in service: checks whether an email domain uses single sign-on, and runs the Microsoft sign-in | Email and password sign-in still works. **Microsoft single sign-on is unavailable.** |
+| `login.microsoftonline.com` | Microsoft sign-in page. Only for organizations that use Microsoft single sign-on. | **Microsoft single sign-on is unavailable.** |
+| `rt-plan-standardizer-api-336813653216.us-central1.run.app` | [Structure standardization](#structure-standardization) | **Submissions with RT structures stop at the structure-matching step.** Sign-in and trial loading are unaffected, so a site that allows only the API notices only once a submission is under way. |
+| `audit-logging-microservice-336813653216.us-central1.run.app` | Audit trail of user and application actions | Audit events wait on the workstation and are sent once the host is reachable (they are kept for up to 14 days). Submissions are unaffected. |
+| `storage.googleapis.com` | Application updates (and any Google Cloud Storage destination a trial uses) | App updates are unavailable. Submissions are unaffected. |
+
+Sites that already allow `*.googleapis.com` cover the Google entries.
 
 <Note>
-  The most important address to allow is `api.aitriumos.com`: if it is blocked, users can sign in but trials and patient data will not load, and no data can be submitted. AitriumOS shows an in-app "Can't reach Aitrium" message in this state pointing the user to this guide. `storage.googleapis.com` only affects automatic app updates and never blocks a submission.
+  The most important address to allow is `api.aitriumos.com`. If it is blocked, users can sign in but trials and patient data do not load, and no data can be submitted. AitriumOS shows **Can't reach Aitrium** in this state and points the user to this guide. `storage.googleapis.com` only affects app updates and never blocks a submission.
 </Note>
 
 <Warning>
-  **Testing these addresses in a browser does not validate the application.** A browser (and AitriumOS's own sign-in window) follows the machine's proxy configuration, while AitriumOS's background connections use their own route — so a destination can open fine in a browser and still be blocked for the application, or the reverse. Validate from inside the application: **Settings → Network** lists each Aitrium service with its status and names the route AitriumOS used.
+  **Testing these addresses in a browser does not validate the application.** A browser (and AitriumOS's own sign-in window) follows the machine's proxy configuration, while AitriumOS's background connections use their own route. A destination can open in a browser and still be blocked for the application, or the reverse. Validate from inside the application: **Settings → Network** lists each Aitrium service with its status and the route AitriumOS used.
 </Warning>
 
-<Note>
-  The structure-standardization and audit-logging destinations are Aitrium-operated services on Google Cloud Run (HTTPS/443). If your release uses different endpoints, your IT team is told which ones. To request the list, contact [Aitrium support](mailto:support@aitriumos.com). **Settings → Network** in AitriumOS also lists each service with its status.
-</Note>
+### The web portal
+
+`app.aitriumos.com` is the Aitrium web portal. Administrators use it in a browser, and users download the AitriumOS installer from its **Downloads** page; the installer files are served from `storage.googleapis.com`. The desktop application does not connect to `app.aitriumos.com`.
 
 <Tip>
   Prefer to route this traffic through a corporate HTTP proxy instead of allowing direct egress? See [Corporate HTTP proxy](/security/aitrium-os/proxy-configuration).
 </Tip>
 
-### Transfer to the investigator
+### Transfer to the trial organization
 
 | Destination | Purpose | Notes |
 |---|---|---|
-| Investigator's SFTP/FTP endpoint | Transfer of the prepared dataset | Host, port (typically TCP 22), and credentials are set by the investigator's organization — not entered or stored by your Site. The transfer connects directly from the workstation to the investigator and does not route through Aitrium. AitriumOS shows the host and port under **Settings → Network → Upload destinations**. |
+| The trial organization's SFTP/FTP server | Transfer of the prepared dataset | The host, port (typically TCP 22), and credentials are set by the trial organization, not entered or stored by your site. The transfer connects directly from the workstation and does not pass through Aitrium. AitriumOS shows the host and port under **Settings → Network → Upload destinations**. |
 
 Allowing this connection differs from the HTTPS destinations above:
 
-- **No proxy.** The SFTP transfer always connects directly from the workstation. It cannot be routed through a web (HTTP) proxy, so the workstation's firewall must permit outbound TCP to the investigator's host and port.
+- **No proxy.** The SFTP transfer always connects directly from the workstation. It cannot be routed through a web (HTTP) proxy, so the workstation's firewall must permit outbound TCP to the trial organization's host and port.
 - **Allow the program, not just the port.** Endpoint-security and per-application firewall rules can block AitriumOS while allowing other programs on the same port. Allow the executable `NewLeaf.exe`: `C:\Program Files\AitriumOS\NewLeaf.exe` for the per-machine (MSI) installer, or `%LOCALAPPDATA%\AitriumOS\NewLeaf.exe` for the per-user installer.
 - **Validate from AitriumOS.** A successful `ssh`, `sftp` or `Test-NetConnection` from the same workstation only shows that the port is open for that program. Use **Settings → Network → Upload destinations → Check now**, which tests the connection AitriumOS itself uses without signing in or transferring data.
 
 <Info>
-  The transfer originates from the **site's public egress IP address**. If the investigator's SFTP server restricts sources by IP, give the investigator's organization that address — there is no fixed Aitrium relay address.
+  The transfer comes from the **site's public egress IP address**. If the trial organization's SFTP server restricts sources by IP, give the trial organization that address. There is no Aitrium relay address.
 </Info>
 
 See [Upload connection troubleshooting](/aitrium-os/connection-troubleshooting) for what each connection message means, and [SFTP server compatibility](/security/aitrium-os/sftp-compatibility) for the SSH algorithms and authentication methods AitriumOS supports.
 
-## Data residency — where patient data lives
+## Data residency: where patient data lives
 
-- **Raw patient DICOM (pixel data) is processed entirely on the local workstation and is never uploaded to Aitrium's cloud.**
-- Patient files leave the workstation **only** via the transfer to the investigator's destination, connecting directly from the workstation. No patient imaging is routed through Aitrium-controlled infrastructure.
-- Aitrium's cloud stores only non-sensitive metadata and metrics that AitriumOS extracts or computes from the local dataset — never the original images:
-  - **Dataset structure / metadata** — the DICOM hierarchy (studies, series, modalities, instance counts) and references to supplementary files, used to confirm a submission is complete against the protocol.
-  - **Derived quality metrics** — for radiotherapy, dose-volume-histogram curves (computed summaries, not original images).
-  - **Platform configuration** — trial definitions, policies, automations, and integration settings.
+- **Patient imaging (DICOM files, including pixel data) is processed only on the local workstation and is never uploaded to Aitrium.**
+- Patient files leave the workstation **only** in the de-identified dataset sent directly to the trial organization's server.
+- Working copies made during a submission are kept in a per-user folder on the workstation and deleted automatically.
+- Aitrium's cloud receives only information AitriumOS extracts or computes from the local dataset, never the images:
+  - **Dataset structure and submission records.** The DICOM hierarchy (studies, series, modalities, file counts) with de-identified identifiers, the trial's patient code, and the transfer outcome. They let the trial organization confirm a submission is complete.
+  - **Quality facts** for radiotherapy quality review, taken from the de-identified copy: plan parameters, structure names and volumes, and dose-volume histograms with derived metrics.
+  - **Structure standardization requests**, as described [above](#structure-standardization).
+  - **Platform configuration.** Trial definitions, policies, and destination settings.
 
-In short: structure and derived metrics go to Aitrium; the imaging itself goes only to the investigator's destination.
+In short: structure information and derived quality facts go to Aitrium; the imaging itself goes only to the trial organization's server.
 
 ## Transfer credentials
 
-Your Site does **not** enter, hold, or manage the credentials used to transfer data to the investigator. The recipient (investigator or trial) organization configures and permits the transfer integration at the user level. Credentials are stored **encrypted at rest using Google Cloud KMS keys** — scoped to the owning recipient organization and to each participating site — and those keys never leave Aitrium's servers. When an authorized Site user performs a transfer, Aitrium decrypts the credentials server-side and re-encrypts them for delivery using a **short-lived session key tied to that user's authenticated session**, transmitted over TLS. AitriumOS then decrypts them **in memory**, uses them only for that transfer, and **discards them** — they are never written to the workstation's local storage. Which users may transfer data for a given trial is controlled by a per-user permission (see [Access management](/security/aitrium-os/access-management)).
+Your site does **not** enter, hold, or manage the credentials used to transfer data to the trial organization.
+
+- **Who sets them.** The trial organization configures the destination and decides which site users may transfer data. See [Access management](/security/aitrium-os/access-management).
+- **How they are stored.** Encrypted at rest in Aitrium's cloud with **Google Cloud KMS** keys, scoped to the trial organization and to each participating site. The keys stay in Google Cloud KMS.
+- **How they are delivered.** When an authorized site user starts a transfer, Aitrium decrypts the credentials server-side and sends them over TLS, additionally encrypted (AES-256-GCM) with a key derived from that user's current sign-in session.
+- **What the application does with them.** AitriumOS decrypts them **in memory**, uses them only for that transfer, and discards them. They are never written to the workstation's storage.

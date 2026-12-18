@@ -7,25 +7,30 @@ import { Audience } from '/snippets/audience.mdx';
 
 <Audience who="Security and compliance reviewers" />
 
-AitriumOS is a native desktop application. The user interface runs in the operating system's WebView; the application core runs as a compiled native process. It is an outbound client — there is no customer-hosted server, database, or inbound network service.
+AitriumOS is a native desktop application. The user interface runs in the operating system's WebView; the application core runs as a compiled native process. It is an outbound client: there is no customer-hosted server or database, and nothing on the network can connect to it.
 
 ## On the workstation
 
 - A single native desktop application ("AitriumOS").
 - A user-interface layer rendered in the Microsoft Edge **WebView2** runtime (included with Windows 11).
 - A small local database and working folders in the per-user application-data directory, holding application state and in-progress dataset processing — not a copy of your imaging archive.
-- Bundled helper components for imaging tasks (e.g., DICOM de-identification and dose-volume-histogram computation) that run as ordinary, user-level processes and require no special privileges.
+- Built-in imaging components (DICOM de-identification, structure handling, and dose-volume-histogram computation) that run inside the application process, as the signed-in user, with no special privileges.
+- When a site uses an authenticating web proxy, a small relay bound to the loopback address (`127.0.0.1`) that handles proxy sign-in. It requires a per-launch secret and cannot be reached from other machines.
 
 ## In Aitrium's cloud (managed by Aitrium)
 
 You install nothing server-side. The cloud platform comprises:
 
-- An authenticated API the application calls for trial definitions, policies, and dataset-completeness records.
-- A managed database and object storage (platform data and application-update artifacts).
-- A managed identity service for sign-in.
+- An authenticated API (`api.aitriumos.com`) the application calls for trial definitions, policies, submission records, and quality facts.
+- A structure standardization service that matches structure names to the trial's nomenclature. See [Structure standardization](/security/aitrium-os/data-flows#structure-standardization).
+- An audit logging service.
+- Sign-in: Google Firebase Authentication, and an Aitrium sign-in service for organizations that use Microsoft single sign-on.
+- A managed database, Google Cloud KMS for transfer credentials, and object storage for application updates.
+
+These services run on Google Cloud in the United States. See [Data protection](/security/data-protection).
 
 <Note>
-  There is no customer-hosted database, no inbound network service, and nothing to operate on your side beyond the desktop application itself.
+  There is no customer-hosted database, no network-reachable service, and nothing to operate on your side beyond the desktop application itself.
 </Note>
 
 ## System diagram
@@ -37,18 +42,18 @@ flowchart TB
   subgraph CLOUD["Aitrium Cloud — managed by Aitrium"]
     API["Aitrium API"]
     DB[("Managed database")]
-    IDP["Identity service"]
-    STORE[("Object storage<br/>(updates, platform data)")]
+    STD["Structure standardization"]
+    AUD["Audit logging"]
+    IDP["Sign-in<br/>(Firebase Authentication, SSO)"]
+    STORE[("Object storage<br/>(app updates)")]
     API <--> DB
-    API <--> IDP
-    API <--> STORE
   end
 
   subgraph WS["Site workstation — inside your network"]
     subgraph OS["AitriumOS desktop application"]
       UI["WebView2 user interface"]
       CORE["Native application core"]
-      HELP["De-identification &amp; QA helpers<br/>(user-level processes)"]
+      HELP["De-identification &amp; quality checks<br/>(in process)"]
       LOCAL[("Local store<br/>app state &amp; operation logs")]
       CORE --- UI
       CORE --- HELP
@@ -56,10 +61,14 @@ flowchart TB
     end
   end
 
-  INV[["Investigator destination<br/>SFTP / FTP"]]
+  DEST[["Trial organization's server<br/>SFTP / FTP"]]
 
   OS -- "HTTPS 443 (outbound)" --> API
-  OS -- "Prepared dataset — direct, not via Aitrium" --> INV
+  OS -- "HTTPS 443: structure information only" --> STD
+  OS -- "HTTPS 443" --> AUD
+  OS -- "HTTPS 443" --> IDP
+  STORE -- "HTTPS 443: signed updates" --> OS
+  OS -- "De-identified dataset, direct, not via Aitrium" --> DEST
 ```
 
 <Card title="Interactive version" icon="external-link" href="https://app.eraser.io/workspace/sBxvYQgwaUKl1rtLxLY0?origin=share">
