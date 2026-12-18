@@ -155,6 +155,18 @@ class UpdateTests(unittest.TestCase):
         with self.assertRaisesRegex(urv.Refused, "differs from the record"):
             self.run_update(FIXTURE)
 
+    def test_pending_template_must_be_exact(self):
+        text = self.page.read_text()
+        start = text.index("**Independent verification (VirusTotal, scanned December 18, 2026):**")
+        end = text.index("## Previous release:")
+        pending = text[:start] + text[end:]
+        pending = pending.replace(urv.SCAN_ROW.format(msi=62, nsis=65), PENDING_ROW)
+        extra_row = pending.replace(PENDING_ROW, PENDING_ROW + "\n| **Reviewer note** | One engine flagged NSIS. |")
+        for variant in (extra_row, pending.replace("### 2.5.8 hash manifest", "Reviewer: hold.\n\n### 2.5.8 hash manifest")):
+            self.page.write_text(variant)
+            with self.assertRaisesRegex(urv.Refused, "differs from the record"):
+                self.run_update(FIXTURE)
+
     def test_other_publisher_is_refused(self):
         bad = record_259()
         bad["files"][0]["authenticode"]["signer"] = "Other"

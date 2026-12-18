@@ -246,10 +246,16 @@ def _is_rendered(section: str, r: dict) -> bool:
 
 
 def _is_pending(section: str, r: dict) -> bool:
+    """Exactly the rendered section with the scan row replaced by the "will be published
+    here" row and no report links: the page between the build and its scan."""
     pending = PENDING_ROW_RE.search(section)
-    return (bool(pending) and pending.group(1) == r["version"]
-            and "**Independent verification (VirusTotal" not in section
-            and _without_scan(section) == _without_scan(current_section(r)))
+    if not pending or pending.group(1) != r["version"]:
+        return False
+    rendered = current_section(r)
+    links = "\n" + "\n".join(report_links(r)) + "\n"
+    expected = rendered.replace(links, "").replace(
+        SCAN_ROW.format(msi=r["msi"]["engines"], nsis=r["nsis"]["engines"]), pending.group(0))
+    return section.rstrip("\n") == expected.rstrip("\n")
 
 
 def _without_scan(section: str) -> str:
@@ -326,9 +332,9 @@ def _write_all(changes: dict) -> None:
     try:
         for page, text in changes.items():
             fd, tmp = tempfile.mkstemp(prefix=f".{page.name}.", suffix=".tmp", dir=page.parent)
+            staged.append((Path(tmp), page))  # registered before writing, so always cleaned up
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(text)
-            staged.append((Path(tmp), page))
         for tmp, page in staged:
             originals[page] = page.read_text(encoding="utf-8")
             os.replace(tmp, page)
