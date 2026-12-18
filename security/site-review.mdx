@@ -49,7 +49,7 @@ Allow outbound **HTTPS (TCP 443)** from the workstation to:
 | `audit-logging-microservice-336813653216.us-central1.run.app` | Audit trail |
 | `storage.googleapis.com` | Application updates |
 
-Only if Microsoft single sign-on is set up for the site's organization (arranged with Aitrium): also allow `newleaf-auth-service-336813653216.us-central1.run.app` and `login.microsoftonline.com`. Without them, email and password sign-in works as usual.
+Only if Microsoft single sign-on is set up for the site's organization (arranged with Aitrium): also allow `newleaf-auth-service-336813653216.us-central1.run.app` and `login.microsoftonline.com`. Without them, email and password sign-in works as usual: AitriumOS checks the email's domain with the sign-in service at each sign-in and continues with email and password when that host isn't allowed.
 
 A rule for `*.googleapis.com` covers the Google entries but not the `run.app` hosts. Also allow outbound TCP from the workstation to the trial organization's SFTP server, on the host and port the trial organization gives (typically TCP 22). This connection cannot use a web proxy. A corporate HTTP proxy, including PAC, WPAD, and authenticating proxies, is supported for the HTTPS destinations.
 

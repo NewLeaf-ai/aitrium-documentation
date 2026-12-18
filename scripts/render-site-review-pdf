@@ -257,11 +257,11 @@ code { font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 7.9
 
 
 class _ResourceScan(HTMLParser):
-    """Collects every resource reference: src/href on any tag except <a>, plus CSS url()."""
+    """Collects every attribute value (except <a href> and xmlns declarations) and all CSS text."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.refs: list[str] = []
+        self.values: list[str] = []
         self.css: list[str] = []
         self._in_style = False
 
@@ -283,24 +283,44 @@ class _ResourceScan(HTMLParser):
     def _scan(self, tag, attrs):
         for name, value in attrs:
             name = name.lower()
-            if name == "style" and value:
-                self.css.append(value)
-            elif tag != "a" and name in ("src", "href", "xlink:href", "srcset", "poster", "data"):
-                self.refs.append((value or "").strip())
+            if (tag == "a" and name == "href") or name == "xmlns" or name.startswith("xmlns:"):
+                continue
+            if name == "style":
+                self.css.append(value or "")
+            else:
+                self.values.append(value or "")
+
+
+# A URL scheme other than data: (at the start of a value or after whitespace/comma, as in srcset),
+# or a protocol-relative //host reference.
+_EXTERNAL = re.compile(
+    r"(?:^|[\s,(\"'])(?!data:)[a-z][a-z0-9+.-]*:(?![\s;])|(?:^|[\s,(\"'])//[^/\s]", re.IGNORECASE)
+# What CSS can load from: url(...) arguments and quoted strings (image-set, @font-face src, ...).
+_CSS_TARGETS = re.compile(r"""url\(\s*([^)]*)\)|"([^"]*)"|'([^']*)'""", re.IGNORECASE)
 
 
 def external_resources(document: str) -> list[str]:
-    """Self-contained check: only data: URIs and #fragments may be loaded; no @import."""
+    """Self-contained check (deny by default): nothing the renderer could load may point outside the document.
+
+    Every attribute value except <a href> links and xmlns declarations, every CSS url() argument
+    and every CSS string may carry only data: URIs and #fragments. @import is never allowed.
+    """
     scan = _ResourceScan()
     scan.feed(document)
     scan.close()
     css = "\n".join(scan.css)
-    refs = scan.refs + re.findall(r"""url\(\s*["']?([^"')\s]*)""", css, flags=re.IGNORECASE)
-    bad = [r for r in refs if not r.lower().startswith(("data:", "#"))]
+    candidates = list(scan.values)
+    for m in _CSS_TARGETS.finditer(css):
+        candidates.append(next(g for g in m.groups() if g is not None).strip())
+    bad = [v for v in candidates if _EXTERNAL.search(_strip_data_uris(v))]
     if re.search(r"@import", css, flags=re.IGNORECASE):
         bad.append("@import")
     return bad
 
+
+def _strip_data_uris(text: str) -> str:
+    """Drop data: URI payloads so base64 content is not mistaken for a scheme."""
+    return re.sub(r"data:[^\s\"')]*", "", text, flags=re.IGNORECASE)
 
 def data_uri(path: Path, mime: str) -> str:
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")

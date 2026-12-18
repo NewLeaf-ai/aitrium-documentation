@@ -90,7 +90,7 @@ A rule for `*.googleapis.com` covers the three Google entries. It does not cover
 | `newleaf-auth-service-336813653216.us-central1.run.app` | Aitrium sign-in service: finds the organization's single sign-on setup and runs the Microsoft sign-in |
 | `login.microsoftonline.com` | Microsoft sign-in page |
 
-Without these, email and password sign-in works as usual.
+Without these, email and password sign-in works as usual. At each sign-in, AitriumOS asks the Aitrium sign-in service whether the email's domain uses single sign-on; the request carries only the domain (for example `hospital.org`). If the host is not allowed, AitriumOS continues with email and password sign-in.
 
 <Note>
   The most important address to allow is `api.aitriumos.com`. If it is blocked, users can sign in but trials and patient data do not load, and no data can be submitted. AitriumOS shows **Can't reach Aitrium** in this state and points the user to this guide. `storage.googleapis.com` only affects app updates and never blocks a submission.
