@@ -304,7 +304,7 @@ _RESOURCE_ATTRS = {"src", "href", "xlink:href", "poster", "data", "background", 
 _EXTERNAL = re.compile(
     r"(?:^|[\s,(\"'])(?!data:)[a-z][a-z0-9+.-]*:(?![\s;])|(?:^|[\s,(\"'])//[^/\s]", re.IGNORECASE)
 _URL_ARG = re.compile(r"""url\(\s*(["']?)(.*?)\1\s*\)""", re.IGNORECASE | re.DOTALL)
-_IMAGE_SET = re.compile(r"image-set\(([^)]*)\)", re.IGNORECASE)
+_IMAGE_SET = re.compile(r"image-set\s*\(", re.IGNORECASE)
 _CSS_STRING = re.compile(r""""([^"]*)"|'([^']*)'""")
 
 
@@ -335,11 +335,11 @@ def _is_inline(target: str) -> bool:
 def external_resources(document: str) -> list[str]:
     """Self-contained check (deny by default): nothing the renderer could load may point outside the document.
 
-    Resource targets (src, non-link href, each srcset candidate, every url() and image-set() argument,
+    Resource targets (src, non-link href, each srcset candidate, every url() argument,
     in CSS and in any attribute) must be data: URIs or #fragments; relative and absolute paths are
     rejected because Chrome renders from a file: URL. Every other attribute value and CSS string may
     not carry a URL scheme other than data:. <a href> links and xmlns declarations are exempt; @import
-    is never allowed.
+    and image-set() are never allowed.
     """
     scan = _ResourceScan()
     scan.feed(document)
@@ -348,13 +348,14 @@ def external_resources(document: str) -> list[str]:
     targets = list(scan.targets)
     for text in scan.values + [css]:
         targets += [m.group(2).strip() for m in _URL_ARG.finditer(text)]
-        for m in _IMAGE_SET.finditer(text):
-            targets += [a or b for a, b in _CSS_STRING.findall(m.group(1))]
     bad = [t for t in targets if not _is_inline(t)]
     strings = scan.values + [a or b for a, b in _CSS_STRING.findall(css)]
     bad += [v for v in strings if _EXTERNAL.search(_strip_data_uris(v))]
     if re.search(r"@import", css, flags=re.IGNORECASE):
         bad.append("@import")
+    # image-set() can name plain-string candidates; the page never needs it, so it is not allowed.
+    if any(_IMAGE_SET.search(t) for t in scan.values + [css]):
+        bad.append("image-set()")
     return bad
 
 
