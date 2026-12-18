@@ -24,7 +24,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 PAGE = REPO / "security" / "site-review.mdx"
-DEFAULT_OUT = REPO / "public" / "downloads" / "aitrium-site-it-security-review.pdf"
+DEFAULT_OUT = REPO / "public" / "downloads" / "aitrium-site-it-privacy-review.pdf"
 DOCS_BASE = "https://docs.aitriumos.com"
 PAGE_URL = DOCS_BASE + "/security/site-review"
 VENDOR = "NewLeaf.ai, Inc. DBA Aitrium"
