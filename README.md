@@ -35,7 +35,7 @@ Install our Github App to auto propagate changes from your repo to your deployme
 
 `security/site-review.mdx` has a PDF version at `public/downloads/aitrium-site-it-privacy-review.pdf`, for sending to sites (Mintlify does not serve PDFs on our plan, so the page does not link to it). Re-render it whenever the page changes, and on every AitriumOS release:
 
-1. Update the line `Covers AitriumOS <version> · Updated <date> · [Download as PDF](...)` on the page. The PDF cover takes its version and date from it.
+1. Update the line `Covers AitriumOS <version> · Updated <date>` on the page. The PDF cover takes its version and date from it.
 2. Run `scripts/render-site-review-pdf` (Python 3 standard library and a local Google Chrome; set `CHROME_PATH` if Chrome is elsewhere).
 3. Commit the page and the PDF together.
 
