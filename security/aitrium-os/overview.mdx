@@ -16,8 +16,8 @@ AitriumOS is the desktop application that **Sites** install on a workstation ins
 ## Security posture at a glance
 
 <CardGroup cols={2}>
-  <Card title="Patient data stays local" icon="hard-drive">
-    Raw patient imaging is processed on the workstation and is never uploaded to Aitrium's cloud. It leaves only in the de-identified dataset sent to the trial organization's server.
+  <Card title="Patient imaging stays local" icon="hard-drive">
+    Patient imaging is processed on the workstation and is never uploaded to Aitrium's cloud. It leaves only in the de-identified dataset sent to the trial organization's server. Aitrium receives pseudonymized dataset metadata and quality results, structure names for standardization, sign-in, audit events, and connectivity reports. See [Data flows](/security/aitrium-os/data-flows).
   </Card>
   <Card title="Outbound client only" icon="arrow-up-right">
     The application starts outbound HTTPS connections, plus the direct SFTP transfer to the trial organization. Nothing on the network connects to it, and there is no server software to host.
@@ -26,7 +26,7 @@ AitriumOS is the desktop application that **Sites** install on a workstation ins
     Normal operation requires no elevation, and a per-user installer installs without administrator rights.
   </Card>
   <Card title="Signed builds and updates" icon="shield-check">
-    Installers are code-signed through Microsoft Trusted Signing, with published SHA-256 hashes. Updates are cryptographically verified before they apply.
+    Windows installers are code-signed through Microsoft Trusted Signing, with published SHA-256 hashes; macOS builds are signed with an Apple Developer ID and notarized by Apple. Updates are cryptographically verified before they apply.
   </Card>
 </CardGroup>
 

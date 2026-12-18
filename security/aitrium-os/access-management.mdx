@@ -57,4 +57,4 @@ The application presents the signed-in user's token on every request, and the se
 
 ## Audit trail
 
-Actions in AitriumOS and the Aitrium platform are recorded in a central audit log: the user, the action, the resource, the time, and request details such as IP address and user agent. Each organization's Admins can view and export their own organization's log. See [Audit logging](/aitrium-admin/audit-logging).
+Actions in AitriumOS and the Aitrium platform are recorded in a central audit log. AitriumOS sends the user, the action, the resource, and the time; the audit service adds request details such as IP address and user agent. If the audit service cannot be reached, AitriumOS queues events on the workstation and sends them later, so they reach the central log late (see the [firewall allowlist](/security/aitrium-os/data-flows#firewall-allowlist)). Each organization's Admins can view and export their own organization's log. See [Audit logging](/aitrium-admin/audit-logging).

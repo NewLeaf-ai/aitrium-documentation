@@ -61,14 +61,14 @@ flowchart TB
     end
   end
 
-  DEST[["Trial organization's server<br/>SFTP / FTP"]]
+  DEST[["Trial organization's server<br/>SFTP"]]
 
   OS -- "HTTPS 443 (outbound)" --> API
   OS -- "HTTPS 443: structure information only" --> STD
   OS -- "HTTPS 443" --> AUD
   OS -- "HTTPS 443" --> IDP
   STORE -- "HTTPS 443: signed updates" --> OS
-  OS -- "De-identified dataset, direct, not via Aitrium" --> DEST
+  OS -- "SFTP (SSH): de-identified dataset, direct, not via Aitrium" --> DEST
 ```
 
 <Card title="Interactive version" icon="external-link" href="https://app.eraser.io/workspace/sBxvYQgwaUKl1rtLxLY0?origin=share">

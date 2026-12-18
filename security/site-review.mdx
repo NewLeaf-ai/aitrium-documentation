@@ -7,7 +7,7 @@ import { Audience } from '/snippets/audience.mdx';
 
 <Audience who="IT, security, and data protection reviewers at participating sites" />
 
-Covers AitriumOS 2.5.8 · Updated 18 December 2026 · [Download as PDF](/public/downloads/aitrium-site-it-security-review.pdf)
+Covers AitriumOS 2.5.8 · Updated December 18, 2026 · [Download as PDF](/public/downloads/aitrium-site-it-security-review.pdf)
 
 This page answers a participating site's IT and security review in one place. Each section links to the detailed page. Aitrium is provided by **NewLeaf.ai, Inc. DBA Aitrium**.
 
@@ -23,13 +23,14 @@ Details: [Deployment & updates](/security/aitrium-os/deployment) · [Architectur
 
 ## What data leaves the site
 
+**Patient imaging never reaches Aitrium.** DICOM files, including pixel data, are processed only on the workstation and leave it only in the de-identified dataset sent to the trial organization.
+
 | Data | Goes to | Why |
 |---|---|---|
-| **The de-identified dataset** | The trial organization's SFTP server, **directly** from the workstation. It does not pass through Aitrium. | Delivery of the trial data. |
-| **Dataset structure and quality results**: studies, series, modalities, and file counts with de-identified identifiers, the trial's patient code, and quality facts such as dose-volume histograms | Aitrium | Lets the trial organization confirm a submission is complete and review its quality. |
-| **Structure names** (for example `Rectum` or `PTV_6000`) with type, volume, and prescribed dose | Aitrium's structure standardization service | Matching the site's structure names to the trial's nomenclature. No images, and no patient name, birth date, or hospital ID. |
-
-**Patient imaging never reaches Aitrium.** DICOM files, including pixel data, are processed only on the workstation and leave it only in the de-identified dataset sent to the trial organization.
+| **The de-identified dataset** | The trial organization's SFTP server, over SFTP (SSH), **directly** from the workstation. It does not pass through Aitrium. | Delivery of the trial data. |
+| **Pseudonymized dataset metadata and quality results**: studies, series, modalities, and file counts with de-identified identifiers, the trial's patient code, and quality facts such as dose-volume histograms | Aitrium | Lets the trial organization confirm a submission is complete and run automated quality checks. |
+| **Structure names**, as entered in the plan (for example `Rectum` or `PTV_6000`), with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context including the trial's patient code | Aitrium's structure standardization service. Names that are not exact matches are passed to Google Gemini (Vertex AI) with their attributes and the trial's structure list, without the identifiers or patient code. | Matching the site's structure names to the trial's nomenclature. No images, and no patient name, hospital patient ID, or date of birth. |
+| **Sign-in, audit events, and connectivity reports**: account sign-in; user, action, resource, and time; whether each Aitrium service is reachable | Google Firebase Authentication and Aitrium | Access control, the audit trail, and support. |
 
 Details: [Data flows & residency](/security/aitrium-os/data-flows)
 
@@ -47,7 +48,7 @@ Allow outbound **HTTPS (TCP 443)** from the workstation to:
 | `audit-logging-microservice-336813653216.us-central1.run.app` | Audit trail |
 | `storage.googleapis.com` | Application updates |
 
-Also allow outbound TCP from the workstation to the trial organization's SFTP server, on the host and port the trial organization gives (typically TCP 22). This connection cannot use a web proxy. A corporate HTTP proxy, including PAC, WPAD, and authenticating proxies, is supported for the HTTPS destinations.
+A rule for `*.googleapis.com` covers the Google entries but not the `run.app` hosts. Also allow outbound TCP from the workstation to the trial organization's SFTP server, on the host and port the trial organization gives (typically TCP 22). This connection cannot use a web proxy. A corporate HTTP proxy, including PAC, WPAD, and authenticating proxies, is supported for the HTTPS destinations.
 
 Details, including what happens if a destination is blocked: [Firewall allowlist](/security/aitrium-os/data-flows#firewall-allowlist) · [Corporate HTTP proxy](/security/aitrium-os/proxy-configuration)
 
@@ -69,13 +70,13 @@ Details: [Transfer credentials](/security/aitrium-os/data-flows#transfer-credent
 - **The site manages its own users.** The site's administrators invite and remove their users. Invitations expire after 7 days.
 - **Scoped to the trial.** Users see only the trials their site participates in and they are granted. Viewing a trial and sending data to it are separate rights.
 - **Enforced by the server** on every request.
-- **Audited.** User and application actions are recorded in a central audit log, which the site's administrators can view and export.
+- **Audited.** User and application actions are recorded in a central audit log, which the site's administrators can view and export. If the audit service is unreachable, AitriumOS queues events on the workstation and sends them later.
 
 Details: [Access management](/security/aitrium-os/access-management)
 
 ## Updates and signing
 
-- **Signed installers.** Windows installers are code-signed through Microsoft Trusted Signing; macOS builds are signed and notarized. SHA-256 hashes are published for each release.
+- **Signed installers.** Windows installers are code-signed through Microsoft Trusted Signing; macOS builds are signed with an Apple Developer ID and notarized by Apple. SHA-256 hashes of the Windows installers are published for each release.
 - **Verified updates.** Each update package is signed, and AitriumOS rejects any package that fails verification. Updates are delivered over HTTPS from Google Cloud Storage.
 - **Who updates.** Per-user installs update in the user's context. Per-machine installs can be updated by IT with its own deployment tools.
 
@@ -85,8 +86,8 @@ Details: [Build integrity & validation](/security/aitrium-os/validation) · [Dep
 
 - **Roles.** The trial organization is the controller for its trial. Aitrium is a processor for the trial organization, under the agreement between the trial organization and Aitrium. The site uses AitriumOS for the trial organization's trial; questions about the agreement or the site's role are for the trial organization.
 - **Hosting.** Aitrium's cloud services run on Google Cloud in the United States. Patient imaging is not hosted by Aitrium.
-- **Sub-processors for site data.** Google Cloud and Firebase Authentication (hosting and sign-in), a language model service contracted by Aitrium (structure names only), and Resend (invitation and notification emails). The full list is on the data protection page.
-- **Incident notification.** Aitrium notifies the trial organization of a personal data breach affecting its data without undue delay. The trial organization decides how participating sites are informed.
+- **Sub-processors for site data.** Google Cloud and Firebase Authentication (hosting and sign-in), Google Vertex AI with Gemini (structure-name standardization), and Resend (invitation and notification emails). The full list is on the data protection page.
+- **Incident notification.** As processor, Aitrium notifies the trial organization of a personal data breach affecting its data, as GDPR Article 33(2) requires and as set out in the agreement between the trial organization and Aitrium. The trial organization decides how participating sites are informed.
 
 Details: [Data protection](/security/data-protection)
 
@@ -94,14 +95,14 @@ Details: [Data protection](/security/data-protection)
 
 | Checklist item | Answer |
 |---|---|
-| Technical and organizational measures | Local processing of imaging, de-identification before transfer, TLS for all traffic, encryption at rest, individual accounts with server-side authorization, audit trail, and signed software. See this page and [Data protection](/security/data-protection#security-measures). |
+| Technical and organizational measures | Local processing of imaging, de-identification before transfer, HTTPS (TLS) to Aitrium and SFTP (SSH) to the trial organization, encryption at rest, individual accounts with server-side authorization, audit trail, and signed software. See this page and [Data protection](/security/data-protection#security-measures). |
 | Data hosting | Google Cloud, United States. Patient imaging is not hosted by Aitrium. See [Hosting](/security/data-protection#hosting). |
 | Access management | Individual accounts managed by the site, trial-scoped permissions, server-side enforcement. See [Access management](/security/aitrium-os/access-management). |
 | Sub-processors | See [Sub-processors](/security/data-protection#sub-processors). |
-| Incident management | Aitrium notifies the trial organization without undue delay. See [Incident notification](/security/data-protection#incident-notification). |
-| Supplier security (NIS2) | Software supply chain: [signed builds and verified updates](/security/aitrium-os/validation). Network exposure: outbound connections only, [firewall allowlist](/security/aitrium-os/data-flows#firewall-allowlist). Data exposure: [what data leaves the site](#what-data-leaves-the-site). |
+| Incident management | Aitrium notifies the trial organization as processor under GDPR Article 33(2) and the agreement. See [Incident notification](/security/data-protection#incident-notification). |
+| Supplier security (NIS2) | Software supply chain: [signed builds and verified updates](/security/aitrium-os/validation). Network exposure: outbound connections only, [firewall allowlist](/security/aitrium-os/data-flows#firewall-allowlist). Data exposure: [what data leaves the site](/security/site-review#what-data-leaves-the-site). |
 | Administrator rights | Not needed for normal use. See [Deployment & updates](/security/aitrium-os/deployment). |
-| Endpoint protection (EDR / antivirus) | No known incompatibilities. Allow by publisher, install path, and working folder. See [Build integrity & validation](/security/aitrium-os/validation). |
+| Endpoint protection (EDR / antivirus) | No known incompatibilities. Allow `NewLeaf.exe` in per-application network rules. Add antivirus exclusions only if your own validation needs them. See [Build integrity & validation](/security/aitrium-os/validation). |
 
 ## Contacts
 

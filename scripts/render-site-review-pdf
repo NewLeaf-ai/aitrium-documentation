@@ -26,6 +26,7 @@ REPO = Path(__file__).resolve().parent.parent
 PAGE = REPO / "security" / "site-review.mdx"
 DEFAULT_OUT = REPO / "public" / "downloads" / "aitrium-site-it-security-review.pdf"
 DOCS_BASE = "https://docs.aitriumos.com"
+PAGE_URL = DOCS_BASE + "/security/site-review"
 VENDOR = "NewLeaf.ai, Inc. DBA Aitrium"
 
 CHROME_CANDIDATES = [
@@ -69,6 +70,8 @@ def inline(text: str) -> str:
             label, href = m.group(1), m.group(2)
             if href.startswith("/"):
                 href = DOCS_BASE + href
+            elif href.startswith("#"):
+                href = PAGE_URL + href
             return f'<a href="{html.escape(href)}">{label}</a>'
 
         s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, s)
@@ -211,8 +214,16 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--site", default="", help="Site name for the cover (optional)")
     ap.add_argument("--trial", default="", help="Trial name for the cover (optional)")
-    ap.add_argument("--out", default=str(DEFAULT_OUT), help="Output PDF path")
+    ap.add_argument("--out", default="", help="Output PDF path (required with --site or --trial)")
     args = ap.parse_args()
+
+    named = bool(args.site.strip() or args.trial.strip())
+    if named and not args.out:
+        sys.exit("A copy with --site or --trial needs an explicit --out path outside the repo's public/ folder.")
+    out = Path(args.out or DEFAULT_OUT).resolve()
+    public = (REPO / "public").resolve()
+    if named and (out == public or public in out.parents):
+        sys.exit("Refusing to write a site- or trial-specific copy under public/: it would be published.")
 
     title, meta, body = parse_page(PAGE.read_text(encoding="utf-8"))
     m = re.match(r"Covers (.+?) · Updated (.+)", meta)
@@ -220,14 +231,22 @@ def main() -> None:
         sys.exit("The page needs a line 'Covers <version> · Updated <date> · [Download as PDF](...)'.")
     version, date = m.group(1), m.group(2)
 
-    out = Path(args.out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     chrome = find_chrome()
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "site-review.html"
-        src.write_text(build_html(title, meta, body, args.site, args.trial, version, date), encoding="utf-8")
+        document = build_html(title, meta, body, args.site, args.trial, version, date)
+        if re.search(r"\bsrc=|url\(|@import", document):
+            sys.exit("The rendered page references an external resource; it must be self-contained.")
+        src.write_text(document, encoding="utf-8")
         cmd = [
             chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+            # Offline: the page is self-contained, so block every network request.
+            "--disable-background-networking", "--disable-component-update", "--disable-sync",
+            "--disable-default-apps", "--disable-extensions", "--disable-domain-reliability",
+            "--no-pings", "--metrics-recording-only", "--disable-features=OptimizationHints,MediaRouter",
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost", "--proxy-server=127.0.0.1:9",
+            "--proxy-bypass-list=<-loopback>",
             f"--user-data-dir={Path(tmp) / 'profile'}", "--no-pdf-header-footer",
             f"--print-to-pdf={out}", src.as_uri(),
         ]

@@ -31,10 +31,9 @@ The terms of the processing, including any data processing agreement and transfe
 
 ## Personal data
 
-**Never received by Aitrium:**
+**Patient imaging is never received by Aitrium:** DICOM and DICOM-RT files, original or de-identified, including pixel data, stay on the site's workstation until they are sent to the trial organization's server.
 
-- Patient imaging: DICOM and DICOM-RT files, original or de-identified, including pixel data.
-- Patient name, date of birth, and hospital patient ID. AitriumOS uses these only on the site's workstation.
+**Patient name, date of birth, and hospital patient ID** are used by AitriumOS on the workstation to prepare the dataset. The records AitriumOS sends to Aitrium are keyed to the trial's patient code, and structure standardization requests do not include these fields.
 
 **Processed by Aitrium:**
 
@@ -43,8 +42,8 @@ The terms of the processing, including any data processing agreement and transfe
 | Professional user data | Name, professional email, role, organization, and sites of site and trial-organization staff. |
 | Pseudonymized dataset metadata | Submission records: dataset structure (studies, series, modalities, file counts) with de-identified identifiers, the trial's patient code, and the transfer outcome. |
 | Quality results | Quality facts derived from the de-identified dataset, such as plan parameters, structure names and volumes, and dose-volume histograms, and the quality results computed from them. |
-| Structure standardization requests | Structure names with type, volume, prescribed dose, and body part. See [Structure standardization](/security/aitrium-os/data-flows#structure-standardization). |
-| Audit records | User, action, resource, time, and request details such as IP address and user agent. |
+| Structure standardization requests | Structure names as entered in the plan, with type, volume, prescribed dose, and body part, hashed plan and structure-set identifiers, and trial context including the trial's patient code. See [Structure standardization](/security/aitrium-os/data-flows#structure-standardization). |
+| Audit records | User, action, resource, and time, sent by the application, and the IP address and user agent recorded by the audit service. |
 
 Dataset metadata and quality results are keyed to the trial's patient code, not to the patient's identity.
 
@@ -60,7 +59,7 @@ Patient imaging is not hosted by Aitrium. The de-identified dataset goes directl
 |---|---|---|
 | Google LLC (Google Cloud) | Hosting of Aitrium's cloud services, database, key management, and application updates | All categories above |
 | Google LLC (Firebase Authentication) | User sign-in | Professional user data |
-| Language model service contracted by Aitrium | Matching structure names that do not exactly match the trial's nomenclature | Structure standardization requests only: no images, and no patient name, birth date, or hospital ID |
+| Google LLC (Vertex AI, Gemini) | Structure-name standardization: matching structure names that do not exactly match the trial's nomenclature | Structure names with type, volume, prescribed dose, and body part, and the trial's structure list and regimen. Not the hashed identifiers or the trial's patient code. See [What the language model receives](/security/aitrium-os/data-flows#structure-standardization). |
 | Vercel Inc. | Hosting of the web portal, and page-view statistics for it | Portal sessions and page views |
 | Cloudflare, Inc. | DNS and network proxy for `app.aitriumos.com` and `docs.aitriumos.com` | Portal and documentation traffic in transit |
 | Resend, Inc. | Transactional email, such as invitations and notifications | Names, professional email addresses, and trial names |
@@ -70,7 +69,7 @@ Microsoft Entra ID is used only by organizations that choose Microsoft single si
 ## Security measures
 
 - **Local processing.** Patient imaging is processed only on the site's workstation. De-identification follows the trial's policy and runs before any transfer.
-- **Encryption in transit.** All traffic to Aitrium uses HTTPS/TLS. The dataset goes to the trial organization's server over SFTP.
+- **Encryption in transit.** Traffic to Aitrium uses HTTPS (TLS). The dataset goes to the trial organization's server over SFTP (SSH).
 - **Encryption at rest.** Data in Google Cloud is encrypted at rest. Transfer credentials are additionally encrypted with Google Cloud KMS and are never stored on the workstation. See [Transfer credentials](/security/aitrium-os/data-flows#transfer-credentials).
 - **Access control.** Individual accounts, organization roles, trial-level permissions, and server-side authorization on every request. See [Access management](/security/aitrium-os/access-management).
 - **Audit trail.** Platform and application actions are recorded in a central audit log that each organization's administrators can view and export.
@@ -78,12 +77,12 @@ Microsoft Entra ID is used only by organizations that choose Microsoft single si
 
 ## Incident notification
 
-Aitrium notifies the trial organization of a personal data breach affecting its data without undue delay after becoming aware of it, and supports the trial organization in meeting its own obligations. The trial organization, as controller, decides how participating sites are informed.
+As processor, Aitrium notifies the trial organization of a personal data breach affecting its data, as GDPR Article 33(2) requires of a processor and as set out in the agreement between the trial organization and Aitrium. The trial organization, as controller, decides how participating sites are informed.
 
 Report a suspected security incident or vulnerability to [Aitrium support](mailto:support@aitriumos.com).
 
 ## Retention
 
-- **In Aitrium's cloud.** Data is kept and deleted as set in the agreement between the trial organization and Aitrium.
-- **On the site's workstation.** Working copies made while preparing a submission are deleted automatically.
+- **In Aitrium's cloud.** Retention and deletion follow the agreement between the trial organization and Aitrium.
+- **On the site's workstation.** AitriumOS deletes the working copies it makes while preparing a submission when the submission ends, and removes leftovers from an interrupted session at its next start.
 - **The transferred dataset.** It is held on the trial organization's server, under the trial organization's own policy.
