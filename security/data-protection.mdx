@@ -68,7 +68,7 @@ For details of a sub-processor, contact [Aitrium support](mailto:support@aitrium
 
 ## Security measures
 
-- **Local processing.** Patient imaging is processed only on the site's workstation. The dataset is de-identified, following the trial's policy, before it is sent to the trial organization. Structure names (anatomy and treatment-target labels such as `Rectum` or `PTV_6000`) are sent for standardization before that step; see [Structure standardization](/security/aitrium-os/data-flows#structure-standardization).
+- **Local processing.** Patient imaging is processed only on the site's workstation. The dataset's DICOM metadata is de-identified, following the trial's policy, before it is sent to the trial organization; image pixel data is not changed. Structure names (anatomy and treatment-target labels such as `Rectum` or `PTV_6000`) are sent for standardization before that step; see [Structure standardization](/security/aitrium-os/data-flows#structure-standardization).
 - **Encryption in transit.** Traffic to Aitrium uses HTTPS (TLS). The dataset goes to the trial organization's server over SFTP (SSH).
 - **Encryption at rest.** Data in Google Cloud is encrypted at rest. Transfer credentials are additionally encrypted with Google Cloud KMS and are never stored on the workstation. See [Transfer credentials](/security/aitrium-os/data-flows#transfer-credentials).
 - **Access control.** Individual accounts, organization roles, trial-level permissions, and server-side authorization on every request. See [Access management](/security/aitrium-os/access-management).

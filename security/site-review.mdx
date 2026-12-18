@@ -7,7 +7,7 @@ import { Audience } from '/snippets/audience.mdx';
 
 <Audience who="IT, security, and data protection reviewers at participating sites" />
 
-Covers AitriumOS 2.5.8 · Updated December 18, 2026 · [Download as PDF](/public/downloads/aitrium-site-it-privacy-review.pdf)
+Covers AitriumOS 2.5.8 · Updated December 18, 2026 · [Download as PDF](https://storage.googleapis.com/aitrium-docs-downloads/aitrium-site-it-privacy-review.pdf)
 
 This page answers a participating site's IT, security, and privacy review in one place. Each section links to the detailed page. Aitrium is provided by **NewLeaf.ai, Inc. DBA Aitrium**.
 
@@ -56,7 +56,7 @@ Details, including what happens if a destination is blocked: [Firewall allowlist
 
 ## De-identification
 
-De-identification runs **on the workstation**, applying the de-identification policy the trial organization defines for its trial, exactly as written. AitriumOS de-identifies a working copy of the selected files and checks the result. The dataset is sent to the trial organization only after de-identification and that check have completed. Structure names are sent for standardization before this step, as described [above](/security/site-review#what-data-leaves-the-site).
+De-identification runs **on the workstation**, applying the de-identification policy the trial organization defines for its trial, exactly as written. AitriumOS de-identifies a working copy of the selected files and checks the result. De-identification applies to the DICOM metadata: the attributes in each file's header, such as names, identifiers, dates, and private tags. AitriumOS does not change image pixel data, so text burned into the pixels of an image is not removed. The dataset is sent to the trial organization only after de-identification and that check have completed. Structure names are sent for standardization before this step, as described [above](/security/site-review#what-data-leaves-the-site).
 
 ## Local data handling
 

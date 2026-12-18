@@ -28,7 +28,7 @@ sequenceDiagram
     Note over OS: Read and check the dataset<br/>on the workstation
     OS->>STD: Structure names as entered in the plan, with type, volume, dose<br/>(no image, patient name, patient ID or birth-date fields)
     STD-->>OS: Suggested matches to the trial's structure names
-    Note over OS: De-identify by the trial's policy,<br/>re-validate, and extract quality facts
+    Note over OS: De-identify DICOM metadata by the trial's policy,<br/>re-validate, and extract quality facts
     OS->>DEST: De-identified dataset over SFTP (direct, not via Aitrium)
     OS->>AC: Submission record and quality facts (no images)
     AC->>TO: New submission available
@@ -122,7 +122,7 @@ See [Upload connection troubleshooting](/aitrium-os/connection-troubleshooting) 
 ## Data residency: where patient data lives
 
 - **Patient imaging (DICOM files, including pixel data) is processed only on the local workstation and is never uploaded to Aitrium.**
-- Patient files leave the workstation **only** in the de-identified dataset sent directly to the trial organization's server.
+- Patient files leave the workstation **only** in the de-identified dataset sent directly to the trial organization's server. De-identification applies to the DICOM metadata: the attributes in each file's header, such as names, identifiers, dates, and private tags. AitriumOS does not change image pixel data, so text burned into the pixels of an image is not removed.
 - Working copies made during a submission are kept in a per-user folder on the workstation and deleted automatically.
 - From the local dataset, Aitrium's cloud receives only information AitriumOS extracts or computes, never the images:
   - **Dataset structure and submission records.** The DICOM hierarchy (studies, series, modalities, file counts) with de-identified identifiers, the trial's patient code, and the transfer outcome. They let the trial organization confirm a submission is complete.
