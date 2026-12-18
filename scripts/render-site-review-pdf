@@ -262,6 +262,7 @@ class _ResourceScan(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.values: list[str] = []
+        self.targets: list[str] = []
         self.css: list[str] = []
         self._in_style = False
 
@@ -285,34 +286,73 @@ class _ResourceScan(HTMLParser):
             name = name.lower()
             if (tag == "a" and name == "href") or name == "xmlns" or name.startswith("xmlns:"):
                 continue
+            value = value or ""
             if name == "style":
-                self.css.append(value or "")
+                self.css.append(value)
+            elif name == "srcset":
+                self.targets += _srcset_urls(value)
+            elif name in _RESOURCE_ATTRS:
+                self.targets.append(value.strip())
             else:
-                self.values.append(value or "")
+                self.values.append(value)
 
 
-# A URL scheme other than data: (at the start of a value or after whitespace/comma, as in srcset),
-# or a protocol-relative //host reference.
+# Attributes whose value the renderer loads. Their targets must be data: URIs or #fragments.
+_RESOURCE_ATTRS = {"src", "href", "xlink:href", "poster", "data", "background", "lowsrc"}
+# A URL scheme other than data: (at the start of a value or after whitespace/comma/paren/quote),
+# or a protocol-relative //host reference. Applied to every other attribute value and CSS string.
 _EXTERNAL = re.compile(
     r"(?:^|[\s,(\"'])(?!data:)[a-z][a-z0-9+.-]*:(?![\s;])|(?:^|[\s,(\"'])//[^/\s]", re.IGNORECASE)
-# What CSS can load from: url(...) arguments and quoted strings (image-set, @font-face src, ...).
-_CSS_TARGETS = re.compile(r"""url\(\s*([^)]*)\)|"([^"]*)"|'([^']*)'""", re.IGNORECASE)
+_URL_ARG = re.compile(r"""url\(\s*(["']?)(.*?)\1\s*\)""", re.IGNORECASE | re.DOTALL)
+_IMAGE_SET = re.compile(r"image-set\(([^)]*)\)", re.IGNORECASE)
+_CSS_STRING = re.compile(r""""([^"]*)"|'([^']*)'""")
+
+
+def _srcset_urls(value: str) -> list[str]:
+    """Image URLs in a srcset (HTML spec: a URL is a run of non-whitespace; commas inside it, as in data: URIs, belong to it)."""
+    urls, pos = [], 0
+    while pos < len(value):
+        m = re.compile(r"[\s,]*(\S+)").match(value, pos)
+        if not m or not m.group(1):
+            break
+        url, pos = m.group(1), m.end()
+        if url.endswith(","):
+            urls.append(url.rstrip(","))
+            continue
+        urls.append(url)
+        depth = 0  # skip the descriptor up to the next top-level comma
+        while pos < len(value) and not (value[pos] == "," and depth == 0):
+            depth += {"(": 1, ")": -1}.get(value[pos], 0)
+            pos += 1
+        pos += 1
+    return [u for u in urls if u]
+
+
+def _is_inline(target: str) -> bool:
+    return target.lower().startswith(("data:", "#"))
 
 
 def external_resources(document: str) -> list[str]:
     """Self-contained check (deny by default): nothing the renderer could load may point outside the document.
 
-    Every attribute value except <a href> links and xmlns declarations, every CSS url() argument
-    and every CSS string may carry only data: URIs and #fragments. @import is never allowed.
+    Resource targets (src, non-link href, each srcset candidate, every url() and image-set() argument,
+    in CSS and in any attribute) must be data: URIs or #fragments; relative and absolute paths are
+    rejected because Chrome renders from a file: URL. Every other attribute value and CSS string may
+    not carry a URL scheme other than data:. <a href> links and xmlns declarations are exempt; @import
+    is never allowed.
     """
     scan = _ResourceScan()
     scan.feed(document)
     scan.close()
     css = "\n".join(scan.css)
-    candidates = list(scan.values)
-    for m in _CSS_TARGETS.finditer(css):
-        candidates.append(next(g for g in m.groups() if g is not None).strip())
-    bad = [v for v in candidates if _EXTERNAL.search(_strip_data_uris(v))]
+    targets = list(scan.targets)
+    for text in scan.values + [css]:
+        targets += [m.group(2).strip() for m in _URL_ARG.finditer(text)]
+        for m in _IMAGE_SET.finditer(text):
+            targets += [a or b for a, b in _CSS_STRING.findall(m.group(1))]
+    bad = [t for t in targets if not _is_inline(t)]
+    strings = scan.values + [a or b for a, b in _CSS_STRING.findall(css)]
+    bad += [v for v in strings if _EXTERNAL.search(_strip_data_uris(v))]
     if re.search(r"@import", css, flags=re.IGNORECASE):
         bad.append("@import")
     return bad
