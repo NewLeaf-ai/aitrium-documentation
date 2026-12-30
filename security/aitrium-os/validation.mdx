@@ -31,42 +31,42 @@ There are no known incompatibilities with endpoint-protection (EDR / antivirus) 
 - **No local administrator privileges** are required for normal operation under either installer; the per-user (NSIS) installer also installs without administrator rights.
 - **Windows 11 and Windows 10** (64-bit / x64) are supported; WebView2 is included with Windows 11.
 
-## Current release: AitriumOS 2.5.8 for Windows (x64)
+## Current release: AitriumOS 2.5.10 for Windows (x64)
 
 | Validation | Result |
 |---|---|
 | **Authenticode code-signature verification** (both installers) | ✅ Signed through Microsoft Trusted Signing, with a Microsoft RFC 3161 timestamp. Confirms the binaries are signed by the stated publisher and unaltered since signing. |
 | **Cryptographic integrity (hash manifest)** | ✅ Recorded below. Lets your team confirm a downloaded file matches the published build. |
-| **Multi-engine static scan** (including major EDR/AV vendors, via VirusTotal) | ✅ Clean: 0 detections on both installers (0/62 MSI, 0/65 NSIS). |
+| **Multi-engine static scan** (including major EDR/AV vendors, via VirusTotal) | ✅ Clean: 0 detections on both installers (0/64 MSI, 0/70 NSIS). |
 | **EDR behavioral validation** (install and full submission workflow on an EDR-enrolled Windows 11 endpoint) | Available on request, run against an evaluation tenant or supported under your own policy. |
 
-### 2.5.8 hash manifest (SHA-256)
+### 2.5.10 hash manifest (SHA-256)
+
+| Installer | SHA-256 |
+|---|---|
+| `AitriumOS_2.5.10_x64_en-US.msi` (MSI) | `198559ac7c4477d59291b062777852f44e8b99b893c726be14631cb1f69e798b` |
+| `AitriumOS_2.5.10_x64-setup.exe` (NSIS) | `8e094884f2516629036232918f4a358cd20d91cc777b5242db3e49a75b332c6a` |
+
+To check a file on Windows, run `Get-FileHash <file> -Algorithm SHA256` in PowerShell and compare the result with the table.
+
+**Independent verification (VirusTotal, scanned December 30, 2026):**
+- [MSI installer report (0/64)](https://www.virustotal.com/gui/file/198559ac7c4477d59291b062777852f44e8b99b893c726be14631cb1f69e798b)
+- [NSIS installer report (0/70)](https://www.virustotal.com/gui/file/8e094884f2516629036232918f4a358cd20d91cc777b5242db3e49a75b332c6a)
+
+## Previous release: AitriumOS 2.5.8 for Windows (x64)
+
+Recorded December 18, 2026.
+
+| Validation | Result |
+|---|---|
+| **Authenticode code-signature verification** (both installers) | ✅ Signed through Microsoft Trusted Signing, with a Microsoft RFC 3161 timestamp. |
+| **Multi-engine static scan** (including major EDR/AV vendors, via VirusTotal) | ✅ Clean: 0 detections on both installers (0/62 MSI, 0/65 NSIS). |
 
 | Installer | SHA-256 |
 |---|---|
 | `AitriumOS_2.5.8_x64_en-US.msi` (MSI) | `ae46a33b2266384efcb397dc1ac35e492881ff27d6b4fdb16ffca1027b122d12` |
 | `AitriumOS_2.5.8_x64-setup.exe` (NSIS) | `0639885d34855e28219cf96d9555e526131b69682df40b4936f026cb16555578` |
 
-To check a file on Windows, run `Get-FileHash <file> -Algorithm SHA256` in PowerShell and compare the result with the table.
-
 **Independent verification (VirusTotal, scanned December 18, 2026):**
 - [MSI installer report (0/62)](https://www.virustotal.com/gui/file/ae46a33b2266384efcb397dc1ac35e492881ff27d6b4fdb16ffca1027b122d12)
 - [NSIS installer report (0/65)](https://www.virustotal.com/gui/file/0639885d34855e28219cf96d9555e526131b69682df40b4936f026cb16555578)
-
-## Previous release: AitriumOS 2.5.2 for Windows (x64)
-
-Recorded December 11, 2026.
-
-| Validation | Result |
-|---|---|
-| **Authenticode code-signature verification** (both installers) | ✅ Valid on Windows 11. The signature chains to the Microsoft Identity Verification Root Certificate Authority 2020 (issued via Microsoft Trusted Signing) and is RFC 3161 timestamped by the Microsoft Public RSA Timestamping CA 2020 (December 10, 2026). |
-| **Multi-engine static scan** (including major EDR/AV vendors, via VirusTotal) | ✅ Clean: 0 detections on both installers (0/60 MSI, 0/67 NSIS). |
-
-| Installer | SHA-256 |
-|---|---|
-| `AitriumOS_2.5.2_x64_en-US.msi` (MSI) | `8afb21f04c2609a0fc916176db1a5a1a0c904799befe2cd38b540ecd17447af4` |
-| `AitriumOS_2.5.2_x64-setup.exe` (NSIS) | `d1380ba35ccf18c7ea7b0eb7accea8b0b23e80167cb8cabce583cd2334499ba2` |
-
-**Independent verification (VirusTotal, scanned December 11, 2026):**
-- [MSI installer report (0/60)](https://www.virustotal.com/gui/file/8afb21f04c2609a0fc916176db1a5a1a0c904799befe2cd38b540ecd17447af4)
-- [NSIS installer report (0/67)](https://www.virustotal.com/gui/file/d1380ba35ccf18c7ea7b0eb7accea8b0b23e80167cb8cabce583cd2334499ba2)
